@@ -33,6 +33,8 @@ func (s *server) runViewport(ctx context.Context, tool, session string, args map
 	touch, _ := args["touch"].(bool)
 	scheme, _ := args["color_scheme"].(string)
 	scheme = strings.TrimSpace(scheme)
+	motion, _ := args["reduced_motion"].(string)
+	motion = strings.TrimSpace(motion)
 
 	if reset {
 		emDrv, ok := s.opts.Driver.(browser.EmulationDriver)
@@ -51,16 +53,23 @@ func (s *server) runViewport(ctx context.Context, tool, session string, args map
 		}
 		scheme = norm
 	}
+	if motion != "" {
+		norm, err := browser.ValidateReducedMotion(motion)
+		if err != nil {
+			return err.Error(), true
+		}
+		motion = norm
+	}
 
 	w, h := int(widthF), int(heightF)
-	if w <= 0 && h <= 0 && scheme == "" {
-		return "browser_viewport requires width+height, color_scheme, or reset=true", true
+	if w <= 0 && h <= 0 && scheme == "" && motion == "" {
+		return "browser_viewport requires width+height, color_scheme, reduced_motion, or reset=true", true
 	}
 	if (w > 0) != (h > 0) {
 		return "browser_viewport requires both width and height when setting size", true
 	}
 
-	if emDrv, ok := s.opts.Driver.(browser.EmulationDriver); ok && (mobile || dpr > 0 || touch || scheme != "") {
+	if emDrv, ok := s.opts.Driver.(browser.EmulationDriver); ok && (mobile || dpr > 0 || touch || scheme != "" || motion != "") {
 		spec := &browser.DeviceEmulation{
 			Width:             w,
 			Height:            h,
@@ -68,6 +77,7 @@ func (s *server) runViewport(ctx context.Context, tool, session string, args map
 			DeviceScaleFactor: dpr,
 			Touch:             touch,
 			ColorScheme:       scheme,
+			ReducedMotion:     motion,
 		}
 		if mobile && spec.DeviceScaleFactor == 0 {
 			spec.DeviceScaleFactor = 2
@@ -78,7 +88,7 @@ func (s *server) runViewport(ctx context.Context, tool, session string, args map
 		})
 	}
 	if w <= 0 || h <= 0 {
-		return "driver does not support color_scheme-only viewport updates", true
+		return "driver does not support color_scheme or reduced_motion without width and height", true
 	}
 	return s.runDrive(tool, session, fmt.Sprintf("viewport=%dx%d", w, h), func() error {
 		return s.opts.Driver.Viewport(ctx, session, w, h)

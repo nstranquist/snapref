@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/nstranquist/snapref/browser"
@@ -337,7 +338,7 @@ func (r *Runner) execVerb(ctx context.Context, session string, st Step, sc *scop
 			}
 			return "", "", fmt.Errorf("browser driver does not support viewport reset")
 		}
-		if st.Mobile || st.DPR > 0 || st.Touch || st.ColorScheme != "" {
+		if st.Mobile || st.DPR > 0 || st.Touch || st.ColorScheme != "" || st.ReducedMotion != "" {
 			if emDrv, ok := r.drv.(browser.EmulationDriver); ok {
 				spec := &browser.DeviceEmulation{
 					Width:             st.Width,
@@ -345,7 +346,8 @@ func (r *Runner) execVerb(ctx context.Context, session string, st Step, sc *scop
 					Mobile:            st.Mobile,
 					DeviceScaleFactor: st.DPR,
 					Touch:             st.Touch,
-					ColorScheme:       sc.expand(st.ColorScheme),
+					ColorScheme:       strings.ToLower(strings.TrimSpace(sc.expand(st.ColorScheme))),
+					ReducedMotion:     strings.ToLower(strings.TrimSpace(sc.expand(st.ReducedMotion))),
 				}
 				if st.Mobile && spec.DeviceScaleFactor == 0 {
 					spec.DeviceScaleFactor = 2

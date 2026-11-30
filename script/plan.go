@@ -212,16 +212,17 @@ type Step struct {
 	Network        *NetworkArgs    `json:"network,omitempty"`
 	Snapshot       *SnapshotArgs   `json:"snapshot,omitempty"`
 	Count          *CountAssertion `json:"count,omitempty"`
-	Width          int             `json:"width,omitempty"`        // viewport width (device px)
-	Height         int             `json:"height,omitempty"`       // viewport height (device px)
-	Mobile         bool            `json:"mobile,omitempty"`       // viewport mobile emulation
-	DPR            float64         `json:"dpr,omitempty"`          // viewport device scale factor
-	Touch          bool            `json:"touch,omitempty"`        // viewport touch emulation
-	ColorScheme    string          `json:"color_scheme,omitempty"` // viewport prefers-color-scheme: light | dark
-	Reset          bool            `json:"reset,omitempty"`        // viewport reset
-	Direction      string          `json:"direction,omitempty"`    // scroll direction
-	DeltaX         int             `json:"delta_x,omitempty"`      // scroll horizontal px
-	DeltaY         int             `json:"delta_y,omitempty"`      // scroll vertical px
+	Width          int             `json:"width,omitempty"`          // viewport width (device px)
+	Height         int             `json:"height,omitempty"`         // viewport height (device px)
+	Mobile         bool            `json:"mobile,omitempty"`         // viewport mobile emulation
+	DPR            float64         `json:"dpr,omitempty"`            // viewport device scale factor
+	Touch          bool            `json:"touch,omitempty"`          // viewport touch emulation
+	ColorScheme    string          `json:"color_scheme,omitempty"`   // viewport prefers-color-scheme: light | dark
+	ReducedMotion  string          `json:"reduced_motion,omitempty"` // viewport prefers-reduced-motion: reduce | no-preference
+	Reset          bool            `json:"reset,omitempty"`          // viewport reset
+	Direction      string          `json:"direction,omitempty"`      // scroll direction
+	DeltaX         int             `json:"delta_x,omitempty"`        // scroll horizontal px
+	DeltaY         int             `json:"delta_y,omitempty"`        // scroll vertical px
 }
 
 // Plan is a named, ordered sequence of steps against one open session.
@@ -352,11 +353,16 @@ func (s Step) validate() error {
 				return fmt.Errorf("invalid viewport step: %w", err)
 			}
 		}
+		if s.ReducedMotion != "" {
+			if _, err := browser.ValidateReducedMotion(s.ReducedMotion); err != nil {
+				return fmt.Errorf("invalid viewport step: %w", err)
+			}
+		}
 		if (s.Width > 0) != (s.Height > 0) {
 			return fmt.Errorf("requires both positive width and height")
 		}
-		if s.Width <= 0 && s.Height <= 0 && s.ColorScheme == "" {
-			return fmt.Errorf("requires positive width and height (device px), color_scheme, or reset")
+		if s.Width <= 0 && s.Height <= 0 && s.ColorScheme == "" && s.ReducedMotion == "" {
+			return fmt.Errorf("requires positive width and height (device px), color_scheme, reduced_motion, or reset")
 		}
 	case VerbHover:
 		if strings.TrimSpace(s.Selector) == "" {

@@ -103,8 +103,9 @@ type ScreenshotCaptureDriver interface {
 	ScreenshotWithCapture(ctx context.Context, session, path string, captureBeyondViewport bool) (ScreenshotArtifact, error)
 }
 
-// EmulationDriver is the optional extension interface for full device/color
-// scheme emulation (width, height, mobile, dpr, touch, color_scheme) and reset.
+// EmulationDriver is the optional extension interface for full device and
+// media emulation (width, height, mobile, dpr, touch, color_scheme,
+// reduced_motion) and reset.
 type EmulationDriver interface {
 	SetEmulation(ctx context.Context, session string, spec *DeviceEmulation) error
 }

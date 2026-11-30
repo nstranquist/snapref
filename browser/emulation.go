@@ -30,12 +30,21 @@ type DeviceEmulation struct {
 	// ColorScheme emulates the prefers-color-scheme media feature: "light",
 	// "dark", or "" for the browser's own value.
 	ColorScheme string `json:"color_scheme,omitempty"`
+	// ReducedMotion emulates the prefers-reduced-motion media feature:
+	// "reduce", "no-preference", or "" for the browser's own value.
+	ReducedMotion string `json:"reduced_motion,omitempty"`
 }
 
 // Color schemes accepted by DeviceEmulation.ColorScheme.
 const (
 	ColorSchemeLight = "light"
 	ColorSchemeDark  = "dark"
+)
+
+// Reduced-motion preferences accepted by DeviceEmulation.ReducedMotion.
+const (
+	ReducedMotionReduce       = "reduce"
+	ReducedMotionNoPreference = "no-preference"
 )
 
 // MobileDeviceScaleFactor is the default DPR for --mobile emulation.
@@ -61,7 +70,10 @@ func (e DeviceEmulation) Validate() error {
 	if e.DeviceScaleFactor < 0 || e.DeviceScaleFactor > 8 {
 		return fmt.Errorf("device scale factor %g out of range (0-8)", e.DeviceScaleFactor)
 	}
-	return validColorScheme(e.ColorScheme)
+	if err := validColorScheme(e.ColorScheme); err != nil {
+		return err
+	}
+	return validReducedMotion(e.ReducedMotion)
 }
 
 // ValidateColorScheme normalizes and validates a prefers-color-scheme value
@@ -87,6 +99,29 @@ func validColorScheme(scheme string) error {
 	return fmt.Errorf("color scheme %q: use light or dark", scheme)
 }
 
+// ValidateReducedMotion normalizes and validates a prefers-reduced-motion
+// value ("reduce" or "no-preference"). Empty string is rejected; callers with
+// optional input should check for empty first.
+func ValidateReducedMotion(motion string) (string, error) {
+	norm := strings.ToLower(strings.TrimSpace(motion))
+	if norm == "" {
+		return "", fmt.Errorf("reduced motion is required: use reduce or no-preference")
+	}
+	if err := validReducedMotion(norm); err != nil {
+		return "", err
+	}
+	return norm, nil
+}
+
+// validReducedMotion accepts "" (no override), reduce or no-preference.
+func validReducedMotion(motion string) error {
+	switch motion {
+	case "", ReducedMotionReduce, ReducedMotionNoPreference:
+		return nil
+	}
+	return fmt.Errorf("reduced motion %q: use reduce or no-preference", motion)
+}
+
 // Scale returns the effective device scale factor.
 func (e DeviceEmulation) Scale() float64 {
 	if e.DeviceScaleFactor <= 0 {
@@ -95,8 +130,9 @@ func (e DeviceEmulation) Scale() float64 {
 	return e.DeviceScaleFactor
 }
 
-// String renders "390x844", plus "@2x", " mobile", " touch" and the colour
-// scheme when set. The holder compares these strings to see a new spec.
+// String renders "390x844", plus "@2x", " mobile", " touch", the colour
+// scheme and "motion:<value>" when set. The holder compares these strings to
+// see a new spec.
 func (e DeviceEmulation) String() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%dx%d", e.Width, e.Height)
@@ -112,25 +148,45 @@ func (e DeviceEmulation) String() string {
 	if e.ColorScheme != "" {
 		b.WriteString(" " + e.ColorScheme)
 	}
+	if e.ReducedMotion != "" {
+		b.WriteString(" motion:" + e.ReducedMotion)
+	}
 	return b.String()
 }
 
-// mediaParams is the Emulation.setEmulatedMedia call for a colour scheme. An
-// empty scheme clears the feature, so a previous dark override never leaks
-// into a spec without one.
-func mediaParams(colorScheme string) map[string]any {
-	features := []map[string]string{}
+// mediaFeatures is the feature list of one Emulation.setEmulatedMedia call.
+// The call replaces the page's whole list, so it always carries every feature
+// that is set: a colour scheme never clears reduced motion, and the reverse.
+// An empty value leaves that feature to the browser, so an override from an
+// earlier spec never leaks into a spec without one.
+func mediaFeatures(colorScheme, reducedMotion string) []*emulation.MediaFeature {
+	features := []*emulation.MediaFeature{}
 	if colorScheme != "" {
-		features = append(features, map[string]string{"name": "prefers-color-scheme", "value": colorScheme})
+		features = append(features, &emulation.MediaFeature{Name: "prefers-color-scheme", Value: colorScheme})
+	}
+	if reducedMotion != "" {
+		features = append(features, &emulation.MediaFeature{Name: "prefers-reduced-motion", Value: reducedMotion})
+	}
+	return features
+}
+
+// mediaParams is the raw CDP form of mediaFeatures.
+func mediaParams(colorScheme, reducedMotion string) map[string]any {
+	features := []map[string]string{}
+	for _, f := range mediaFeatures(colorScheme, reducedMotion) {
+		features = append(features, map[string]string{"name": f.Name, "value": f.Value})
 	}
 	return map[string]any{"features": features}
 }
 
-func mediaFeatures(colorScheme string) []*emulation.MediaFeature {
-	if colorScheme == "" {
-		return []*emulation.MediaFeature{}
+// mediaQuery is the media query that matches only while every feature that
+// is set is in effect, or "" when none is set.
+func mediaQuery(colorScheme, reducedMotion string) string {
+	var parts []string
+	for _, f := range mediaFeatures(colorScheme, reducedMotion) {
+		parts = append(parts, "("+f.Name+": "+f.Value+")")
 	}
-	return []*emulation.MediaFeature{{Name: "prefers-color-scheme", Value: colorScheme}}
+	return strings.Join(parts, " and ")
 }
 
 func (e DeviceEmulation) metricsParams() map[string]any {
@@ -154,8 +210,8 @@ func touchParams(enabled bool) map[string]any {
 
 // applyEmulationOnConn sets (e != nil) or clears (e == nil) the device
 // override on one raw CDP connection. Touch and media are always written so a
-// previous touch or colour scheme override never leaks into a spec without
-// one.
+// previous touch, colour scheme or reduced-motion override never leaks into a
+// spec without one.
 func applyEmulationOnConn(ctx context.Context, conn cdpTransport, e *DeviceEmulation) error {
 	id := emulationCallIDBase
 	next := func() int64 { id++; return id }
@@ -166,7 +222,7 @@ func applyEmulationOnConn(ctx context.Context, conn cdpTransport, e *DeviceEmula
 		if _, err := cdpCall(ctx, conn, next(), "Emulation.setTouchEmulationEnabled", touchParams(false)); err != nil {
 			return err
 		}
-		_, err := cdpCall(ctx, conn, next(), "Emulation.setEmulatedMedia", mediaParams(""))
+		_, err := cdpCall(ctx, conn, next(), "Emulation.setEmulatedMedia", mediaParams("", ""))
 		return err
 	}
 	if err := e.Validate(); err != nil {
@@ -178,7 +234,7 @@ func applyEmulationOnConn(ctx context.Context, conn cdpTransport, e *DeviceEmula
 	if _, err := cdpCall(ctx, conn, next(), "Emulation.setTouchEmulationEnabled", touchParams(e.Touch)); err != nil {
 		return err
 	}
-	_, err := cdpCall(ctx, conn, next(), "Emulation.setEmulatedMedia", mediaParams(e.ColorScheme))
+	_, err := cdpCall(ctx, conn, next(), "Emulation.setEmulatedMedia", mediaParams(e.ColorScheme, e.ReducedMotion))
 	return err
 }
 
@@ -192,7 +248,7 @@ func emulationActions(e *DeviceEmulation) chromedp.Action {
 			if err := emulation.SetTouchEmulationEnabled(false).Do(ctx); err != nil {
 				return err
 			}
-			return emulation.SetEmulatedMedia().WithFeatures(mediaFeatures("")).Do(ctx)
+			return emulation.SetEmulatedMedia().WithFeatures(mediaFeatures("", "")).Do(ctx)
 		}
 		if err := e.Validate(); err != nil {
 			return err
@@ -211,7 +267,7 @@ func emulationActions(e *DeviceEmulation) chromedp.Action {
 		if err := touch.Do(ctx); err != nil {
 			return err
 		}
-		return emulation.SetEmulatedMedia().WithFeatures(mediaFeatures(e.ColorScheme)).Do(ctx)
+		return emulation.SetEmulatedMedia().WithFeatures(mediaFeatures(e.ColorScheme, e.ReducedMotion)).Do(ctx)
 	})
 }
 
@@ -244,12 +300,42 @@ func SetSessionEmulation(name string, e *DeviceEmulation) (*Session, error) {
 	return s, nil
 }
 
+// withHeldSize lets a spec that sets only media features (a colour scheme,
+// reduced motion or both) change them on the session's held spec. It keeps
+// the held size and device and replaces only the features it names. Any other
+// spec is returned unchanged.
+func withHeldSize(s *Session, e *DeviceEmulation) (*DeviceEmulation, error) {
+	mediaOnly := e.Width == 0 && e.Height == 0 && !e.Mobile && e.DeviceScaleFactor == 0 && !e.Touch &&
+		(e.ColorScheme != "" || e.ReducedMotion != "")
+	if !mediaOnly {
+		return e, nil
+	}
+	if s.Emulation == nil || s.Emulation.Width <= 0 || s.Emulation.Height <= 0 {
+		return nil, errors.New("a color scheme or reduced motion on its own needs a session size: set width and height first")
+	}
+	merged := *s.Emulation
+	if e.ColorScheme != "" {
+		merged.ColorScheme = e.ColorScheme
+	}
+	if e.ReducedMotion != "" {
+		merged.ReducedMotion = e.ReducedMotion
+	}
+	return &merged, nil
+}
+
 // RemoteSetDeviceEmulation applies e to the session's page and persists it, so
 // later navigations, evals and screenshots in any process keep it. A nil e
 // clears the override and the persisted record. With a holder launcher, a
-// holder process keeps the override applied between calls (WORK-1320).
+// holder process keeps the override applied between calls. A spec that sets
+// only media features changes them on the session's held spec (see
+// withHeldSize).
 func RemoteSetDeviceEmulation(ctx context.Context, s *Session, e *DeviceEmulation, timeout time.Duration) error {
 	if e != nil {
+		merged, err := withHeldSize(s, e)
+		if err != nil {
+			return err
+		}
+		e = merged
 		if err := e.Validate(); err != nil {
 			return err
 		}

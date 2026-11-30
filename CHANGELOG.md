@@ -5,6 +5,49 @@ Versioning plus the schema rules in `docs/VERSIONING.md`.
 
 ## Unreleased
 
+## 0.3.2 - 2026-11-30
+
+### Added
+
+- `DeviceEmulation.ReducedMotion` (`reduce` or `no-preference`) emulates
+  `prefers-reduced-motion` with the session size, in the same way as
+  `ColorScheme`. It persists, the viewport holder keeps it between calls and
+  repairs a foreign media override, and a one-shot capture keeps the
+  session's value unless it names its own. `ValidateReducedMotion`,
+  `ReducedMotionReduce` and `ReducedMotionNoPreference` are new.
+- `LaunchOptions.ReducedMotion` sets reduced motion for stateless screenshot,
+  eval and fetch before the page loads. `OpenOptions.ReducedMotion` sets it
+  for a new session.
+- The `browserscript` `viewport` step accepts `reduced_motion`. The MCP
+  `browser_viewport` and `browser_screenshot` tools accept a
+  `reduced_motion` parameter.
+
+### Changed
+
+- A colour scheme and reduced motion go to the browser in one
+  `Emulation.setEmulatedMedia` call, because each call replaces the page's
+  whole feature list. Setting one never clears the other.
+
+### Fixed
+
+- A `browser_viewport` call or script `viewport` step that sets only
+  `color_scheme` or `reduced_motion` keeps the session's size and device and
+  changes only that feature. Before, it passed its own checks and then failed
+  with "viewport dimensions must be positive". Without a session size it now
+  says to set the width and height first.
+- A script `viewport` step sends `color_scheme` in lower case, as it is
+  validated. Before, `Dark` passed validation and failed in the browser.
+- `snapref version`, `package.json` and `VERSION` report the same version
+  again. At `v0.3.1`, the CLI reported `0.3.0`.
+
+## 0.3.1 - 2026-11-30
+
+### Fixed
+
+- A session opened with `OpenOptions.ColorScheme` records the window size
+  with the scheme. Before, the saved emulation had no size, so later calls
+  on the session failed validation.
+
 ## 0.3.0 - 2026-11-30
 
 ### Added

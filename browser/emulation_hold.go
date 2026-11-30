@@ -16,8 +16,8 @@ import (
 	"time"
 )
 
-// Holding a viewport between calls (WORK-1320). The colour scheme is part of
-// the same spec, so the holder keeps it applied as well.
+// Holding a viewport between calls. The colour scheme and reduced motion are
+// part of the same spec, so the holder keeps them applied as well.
 //
 // Chrome keeps an Emulation.* override only while the DevTools session that
 // set it stays open, and closing any session that set an override clears the
@@ -211,10 +211,10 @@ func HoldSessionEmulation(ctx context.Context, name string, browserPID int) erro
 				drifted = math.Abs(dpr-s.Emulation.Scale()) > 0.001
 			}
 			// Closing another session that set media clears the colour scheme
-			// and leaves the width alone.
-			if err == nil && !drifted && s.Emulation.ColorScheme != "" {
+			// and reduced motion and leaves the width alone.
+			if query := mediaQuery(s.Emulation.ColorScheme, s.Emulation.ReducedMotion); err == nil && !drifted && query != "" {
 				var matches bool
-				if matches, err = pageMatchesColorScheme(cctx, conn, next(), s.Emulation.ColorScheme); err == nil {
+				if matches, err = pageMatchesMedia(cctx, conn, next(), query); err == nil {
 					drifted = !matches
 				}
 			}
@@ -253,8 +253,8 @@ func HoldSessionEmulation(ctx context.Context, name string, browserPID int) erro
 }
 
 // applyHeldEmulation applies e on the holder's connection. With force it
-// first applies a copy with a slightly different scale factor and no colour
-// scheme, so Chrome cannot skip the exact spec as a repeat. The width never
+// first applies a copy with a slightly different scale factor and no media
+// features, so Chrome cannot skip the exact spec as a repeat. The width never
 // changes.
 func applyHeldEmulation(ctx context.Context, conn cdpTransport, e *DeviceEmulation, force bool) error {
 	if force {
@@ -264,6 +264,7 @@ func applyHeldEmulation(ctx context.Context, conn cdpTransport, e *DeviceEmulati
 			nudged.DeviceScaleFactor = e.Scale() - 0.01
 		}
 		nudged.ColorScheme = ""
+		nudged.ReducedMotion = ""
 		if err := applyEmulationOnConn(ctx, conn, &nudged); err != nil {
 			return err
 		}
@@ -271,10 +272,10 @@ func applyHeldEmulation(ctx context.Context, conn cdpTransport, e *DeviceEmulati
 	return applyEmulationOnConn(ctx, conn, e)
 }
 
-// pageMatchesColorScheme reports whether the page's prefers-color-scheme
-// media query matches scheme.
-func pageMatchesColorScheme(ctx context.Context, conn cdpTransport, id int64, scheme string) (bool, error) {
-	query, err := json.Marshal("(prefers-color-scheme: " + scheme + ")")
+// pageMatchesMedia reports whether the page matches a media query such as
+// "(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)".
+func pageMatchesMedia(ctx context.Context, conn cdpTransport, id int64, media string) (bool, error) {
+	query, err := json.Marshal(media)
 	if err != nil {
 		return false, err
 	}

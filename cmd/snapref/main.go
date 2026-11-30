@@ -18,7 +18,7 @@ import (
 	"github.com/nstranquist/snapref/provenance"
 )
 
-const version = "0.3.0"
+const version = "0.3.2"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {

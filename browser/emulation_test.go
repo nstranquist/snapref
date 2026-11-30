@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +36,7 @@ type fakeEmulatingChrome struct {
 	dpr         float64
 	touch       bool
 	colorScheme string     // emulated prefers-color-scheme, "" = none
+	motion      string     // emulated prefers-reduced-motion, "" = none
 	methods     [][]string // per connection, in order
 	badIDs      []int64
 }
@@ -71,7 +73,7 @@ func (f *fakeEmulatingChrome) serve(conn io.ReadWriter) {
 	index := len(f.methods) - 1
 	f.mu.Unlock()
 	var override *DeviceEmulation // this connection's active override
-	setMedia := false             // this connection set a colour scheme
+	setMedia := false             // this connection set a media feature
 	for {
 		data, _, err := wsutil.ReadClientData(conn)
 		if err != nil {
@@ -79,7 +81,7 @@ func (f *fakeEmulatingChrome) serve(conn io.ReadWriter) {
 			// features re-evaluate at once.
 			if setMedia {
 				f.mu.Lock()
-				f.colorScheme = ""
+				f.colorScheme, f.motion = "", ""
 				f.mu.Unlock()
 			}
 			return
@@ -115,15 +117,19 @@ func (f *fakeEmulatingChrome) serve(conn io.ReadWriter) {
 		case "Emulation.setTouchEmulationEnabled":
 			f.touch = msg.Params["enabled"].(bool)
 		case "Emulation.setEmulatedMedia":
-			f.colorScheme = ""
+			// The call replaces the whole feature list.
+			f.colorScheme, f.motion = "", ""
 			features, _ := msg.Params["features"].([]any)
 			for _, raw := range features {
 				feature, _ := raw.(map[string]any)
-				if feature["name"] == "prefers-color-scheme" {
+				switch feature["name"] {
+				case "prefers-color-scheme":
 					f.colorScheme, _ = feature["value"].(string)
+				case "prefers-reduced-motion":
+					f.motion, _ = feature["value"].(string)
 				}
 			}
-			setMedia = f.colorScheme != ""
+			setMedia = f.colorScheme != "" || f.motion != ""
 		case "Page.navigate":
 			if override == nil {
 				f.layoutWidth, f.dpr, f.touch = fakeWindowWidth, 1, false
@@ -135,6 +141,11 @@ func (f *fakeEmulatingChrome) serve(conn io.ReadWriter) {
 				result = `{"result":{"type":"string","value":"complete"}}`
 			case expr == "innerWidth":
 				result = fmt.Sprintf(`{"result":{"type":"number","value":%d}}`, f.layoutWidth)
+			case expr == "window.devicePixelRatio":
+				result = fmt.Sprintf(`{"result":{"type":"number","value":%g}}`, f.dpr)
+			case strings.HasPrefix(expr, "matchMedia(") && strings.HasSuffix(expr, ").matches"):
+				matches := f.matchesMediaLocked(strings.TrimSuffix(strings.TrimPrefix(expr, "matchMedia("), ").matches"))
+				result = fmt.Sprintf(`{"result":{"type":"boolean","value":%t}}`, matches)
 			default:
 				result = `{"result":{"type":"boolean","value":true}}`
 			}
@@ -142,10 +153,13 @@ func (f *fakeEmulatingChrome) serve(conn io.ReadWriter) {
 			result = fmt.Sprintf(`{"cssVisualViewport":{"pageX":0,"pageY":0,"clientWidth":%d,"clientHeight":800},"cssContentSize":{"x":0,"y":0,"width":%d,"height":800}}`, f.layoutWidth, f.layoutWidth)
 		case "Page.captureScreenshot":
 			// The fake "PNG" encodes the captured CSS width, DPR and any
-			// colour scheme.
+			// colour scheme and reduced motion.
 			shot := fmt.Sprintf("w=%d dpr=%g", f.layoutWidth, f.dpr)
 			if f.colorScheme != "" {
 				shot += " " + f.colorScheme
+			}
+			if f.motion != "" {
+				shot += " motion:" + f.motion
 			}
 			result = fmt.Sprintf(`{"data":%q}`, base64Std(shot))
 		}
@@ -154,6 +168,44 @@ func (f *fakeEmulatingChrome) serve(conn io.ReadWriter) {
 			return
 		}
 	}
+}
+
+// matchesMediaLocked evaluates a JSON-quoted query of "(feature: value)"
+// parts joined by " and ". Without an override the page is light with no
+// motion preference.
+func (f *fakeEmulatingChrome) matchesMediaLocked(quoted string) bool {
+	var query string
+	if json.Unmarshal([]byte(quoted), &query) != nil {
+		return false
+	}
+	scheme, motion := f.colorScheme, f.motion
+	if scheme == "" {
+		scheme = ColorSchemeLight
+	}
+	if motion == "" {
+		motion = ReducedMotionNoPreference
+	}
+	for _, part := range strings.Split(query, " and ") {
+		name, value, ok := strings.Cut(strings.Trim(part, "()"), ": ")
+		switch {
+		case !ok:
+			return false
+		case name == "prefers-color-scheme" && value != scheme:
+			return false
+		case name == "prefers-reduced-motion" && value != motion:
+			return false
+		case name != "prefers-color-scheme" && name != "prefers-reduced-motion":
+			return false
+		}
+	}
+	return true
+}
+
+// media returns the emulated colour scheme and reduced motion.
+func (f *fakeEmulatingChrome) media() (scheme, motion string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.colorScheme, f.motion
 }
 
 func (f *fakeEmulatingChrome) snapshot() (width int, dpr float64, touch bool, badIDs []int64) {
@@ -339,6 +391,229 @@ func TestColorSchemePersistsWithTheSessionSpec(t *testing.T) {
 	}
 }
 
+func TestReducedMotionValidation(t *testing.T) {
+	for in, want := range map[string]string{"reduce": "reduce", " Reduce ": "reduce", "NO-PREFERENCE": "no-preference"} {
+		if got, err := ValidateReducedMotion(in); err != nil || got != want {
+			t.Fatalf("ValidateReducedMotion(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "  ", "off", "no_preference"} {
+		if _, err := ValidateReducedMotion(bad); err == nil {
+			t.Fatalf("ValidateReducedMotion(%q) = nil error, want rejection", bad)
+		}
+	}
+	if err := (DeviceEmulation{Width: 10, Height: 10, ReducedMotion: "off"}).Validate(); err == nil || !strings.Contains(err.Error(), `reduced motion "off"`) {
+		t.Fatalf(`Validate(reduced motion "off") = %v, want rejection`, err)
+	}
+	if err := (DeviceEmulation{Width: 10, Height: 10, ColorScheme: ColorSchemeDark, ReducedMotion: ReducedMotionNoPreference}).Validate(); err != nil {
+		t.Fatalf("Validate(dark, no-preference) = %v", err)
+	}
+	for spec, want := range map[DeviceEmulation]string{
+		{Width: 1280, Height: 800, ReducedMotion: ReducedMotionReduce}:                                 "1280x800 motion:reduce",
+		{Width: 390, Height: 844, Mobile: true, ColorScheme: ColorSchemeDark, ReducedMotion: "reduce"}: "390x844 mobile dark motion:reduce",
+		{Width: 390, Height: 844, ReducedMotion: ReducedMotionNoPreference}:                            "390x844 motion:no-preference",
+	} {
+		if got := spec.String(); got != want {
+			t.Fatalf("String() = %q, want %q", got, want)
+		}
+	}
+	// Each spec string is distinct, so the holder sees a reduced-motion change.
+	if (DeviceEmulation{Width: 1, Height: 1}).String() == (DeviceEmulation{Width: 1, Height: 1, ReducedMotion: "reduce"}).String() {
+		t.Fatal("reduced motion does not change the spec string")
+	}
+}
+
+// Reduced motion is part of the session spec like the colour scheme. Each
+// connection re-applies it, a one-shot capture keeps it unless it names its
+// own, and reset clears it.
+func TestReducedMotionPersistsWithTheSessionSpec(t *testing.T) {
+	fake, sess := newFakeEmulatingChrome(t)
+	ctx := context.Background()
+	reduce := &DeviceEmulation{Width: 390, Height: 844, ReducedMotion: ReducedMotionReduce}
+	if err := RemoteSetDeviceEmulation(ctx, sess, reduce, 5*time.Second); err != nil {
+		t.Fatalf("set viewport: %v", err)
+	}
+	if err := RemoteNavigate(ctx, sess, "http://127.0.0.1/page", 5*time.Second); err != nil {
+		t.Fatalf("navigate: %v", err)
+	}
+	shot := func(opts ScreenshotCurrentOptions) string {
+		t.Helper()
+		opts.Timeout = 5 * time.Second
+		png, err := RemoteScreenshotCurrentWithOptions(ctx, sess, opts)
+		if err != nil {
+			t.Fatalf("screenshot-current: %v", err)
+		}
+		return string(png)
+	}
+	for _, tc := range []struct {
+		name    string
+		oneShot *DeviceEmulation
+		want    string
+	}{
+		{"session capture", nil, "w=390 dpr=1 motion:reduce"},
+		{"one-shot size", &DeviceEmulation{Width: 1280, Height: 800}, "w=1280 dpr=1 motion:reduce"},
+		{"one-shot motion", &DeviceEmulation{Width: 1280, Height: 800, ReducedMotion: ReducedMotionNoPreference}, "w=1280 dpr=1 motion:no-preference"},
+		{"one-shot scheme", &DeviceEmulation{Width: 1280, Height: 800, ColorScheme: ColorSchemeDark}, "w=1280 dpr=1 dark motion:reduce"},
+	} {
+		if got := shot(ScreenshotCurrentOptions{Emulation: tc.oneShot}); got != tc.want {
+			t.Fatalf("%s = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	if sess.Emulation == nil || *sess.Emulation != *reduce {
+		t.Fatalf("one-shot changed the persisted spec: %+v", sess.Emulation)
+	}
+
+	// A one-shot reduced motion keeps the session's colour scheme as well.
+	dark := &DeviceEmulation{Width: 390, Height: 844, ColorScheme: ColorSchemeDark}
+	if err := RemoteSetDeviceEmulation(ctx, sess, dark, 5*time.Second); err != nil {
+		t.Fatalf("set dark: %v", err)
+	}
+	if got := shot(ScreenshotCurrentOptions{Emulation: &DeviceEmulation{Width: 1280, Height: 800, ReducedMotion: ReducedMotionReduce}}); got != "w=1280 dpr=1 dark motion:reduce" {
+		t.Fatalf("one-shot motion over a dark session = %q", got)
+	}
+	if got := shot(ScreenshotCurrentOptions{}); got != "w=390 dpr=1 dark" {
+		t.Fatalf("capture after the one-shot = %q, want the session's dark spec only", got)
+	}
+
+	if err := RemoteSetDeviceEmulation(ctx, sess, nil, 5*time.Second); err != nil {
+		t.Fatalf("reset viewport: %v", err)
+	}
+	if calls := fake.lastConnection(); len(calls) == 0 || calls[len(calls)-1] != "Emulation.setEmulatedMedia" {
+		t.Fatalf("reset did not clear the media override: %v", calls)
+	}
+	if got := shot(ScreenshotCurrentOptions{}); got != "w=1440 dpr=1" {
+		t.Fatalf("capture after reset = %q, want the window and no media", got)
+	}
+}
+
+// A spec with only media features changes them on the held spec and keeps
+// the held size and device. Before, a browser_viewport call or script
+// viewport step with only color_scheme or reduced_motion passed its own checks
+// and then failed with "viewport dimensions must be positive".
+func TestMediaOnlySpecKeepsTheHeldSize(t *testing.T) {
+	_, sess := newFakeEmulatingChrome(t)
+	ctx := context.Background()
+	if err := RemoteSetDeviceEmulation(ctx, sess, &DeviceEmulation{ReducedMotion: ReducedMotionReduce}, 5*time.Second); err == nil || !strings.Contains(err.Error(), "needs a session size") {
+		t.Fatalf("media-only spec without a held size: err = %v, want a session-size error", err)
+	}
+	if err := RemoteSetDeviceEmulation(ctx, sess, &DeviceEmulation{Width: 390, Height: 844, DeviceScaleFactor: 2, ColorScheme: ColorSchemeDark}, 5*time.Second); err != nil {
+		t.Fatalf("set dark: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		spec DeviceEmulation
+		want DeviceEmulation
+	}{
+		{"motion keeps size, device and scheme", DeviceEmulation{ReducedMotion: ReducedMotionReduce},
+			DeviceEmulation{Width: 390, Height: 844, DeviceScaleFactor: 2, ColorScheme: ColorSchemeDark, ReducedMotion: ReducedMotionReduce}},
+		{"scheme keeps size, device and motion", DeviceEmulation{ColorScheme: ColorSchemeLight},
+			DeviceEmulation{Width: 390, Height: 844, DeviceScaleFactor: 2, ColorScheme: ColorSchemeLight, ReducedMotion: ReducedMotionReduce}},
+	} {
+		spec := tc.spec
+		if err := RemoteSetDeviceEmulation(ctx, sess, &spec, 5*time.Second); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if sess.Emulation == nil || *sess.Emulation != tc.want {
+			t.Fatalf("%s: held spec = %+v, want %+v", tc.name, sess.Emulation, tc.want)
+		}
+	}
+	if err := RemoteNavigate(ctx, sess, "http://127.0.0.1/page", 5*time.Second); err != nil {
+		t.Fatalf("navigate: %v", err)
+	}
+	png, err := RemoteScreenshotCurrentWithOptions(ctx, sess, ScreenshotCurrentOptions{Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("screenshot-current: %v", err)
+	}
+	if got := string(png); got != "w=390 dpr=2 light motion:reduce" {
+		t.Fatalf("capture after media-only updates = %q", got)
+	}
+	// A device flag without a size is not media-only and still needs a size.
+	if err := RemoteSetDeviceEmulation(ctx, sess, &DeviceEmulation{Mobile: true, ReducedMotion: ReducedMotionReduce}, 5*time.Second); err == nil || !strings.Contains(err.Error(), "dimensions must be positive") {
+		t.Fatalf("mobile without a size: err = %v, want the dimensions error", err)
+	}
+}
+
+// The holder keeps reduced motion applied and repairs it when another client
+// sets and drops its own media override. Before reduced motion, the drift
+// check ran only for a colour scheme, so a spec with reduced motion alone
+// was never checked.
+func TestHolderRepairsReducedMotionDrift(t *testing.T) {
+	t.Setenv("SNAPREF_HOME", t.TempDir())
+	fake, sess := newFakeEmulatingChrome(t)
+	sess.Name, sess.PID = "motion-hold", os.Getpid()
+	if err := SaveSession(sess); err != nil {
+		t.Fatalf("save session: %v", err)
+	}
+	holdCtx, stopHolders := context.WithCancel(context.Background())
+	held := make(chan error, 2)
+	prev := EmulationHolderLauncher
+	EmulationHolderLauncher = func(name string, pid int) error {
+		go func() { held <- HoldSessionEmulation(holdCtx, name, pid) }()
+		return nil
+	}
+	defer func() { stopHolders(); EmulationHolderLauncher = prev }()
+
+	ctx := context.Background()
+	wantMedia := func(step, scheme, motion string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			gotScheme, gotMotion := fake.media()
+			if gotScheme == scheme && gotMotion == motion {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("after %s: media scheme=%q motion=%q, want %q/%q", step, gotScheme, gotMotion, scheme, motion)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	// Another client sets a different media override and closes, which
+	// clears every media feature of the page.
+	foreignMedia := func() {
+		t.Helper()
+		fctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		conn, err := dialFirstPageNoEmulation(fctx, sess)
+		if err != nil {
+			t.Fatalf("foreign dial: %v", err)
+		}
+		defer conn.Close()
+		if _, err := cdpCall(fctx, conn, 1, "Emulation.setEmulatedMedia", mediaParams(ColorSchemeLight, ReducedMotionNoPreference)); err != nil {
+			t.Fatalf("foreign media: %v", err)
+		}
+	}
+
+	for _, spec := range []*DeviceEmulation{
+		{Width: 1280, Height: 800, ReducedMotion: ReducedMotionReduce},
+		{Width: 1280, Height: 800, ColorScheme: ColorSchemeDark, ReducedMotion: ReducedMotionReduce},
+	} {
+		if err := RemoteSetDeviceEmulation(ctx, sess, spec, 5*time.Second); err != nil {
+			t.Fatalf("set %s: %v", spec, err)
+		}
+		saved, err := LoadSession(sess.Name)
+		if err != nil || !holderServes(saved) {
+			t.Fatalf("holder does not serve %s: %+v, %v", spec, saved, err)
+		}
+		wantMedia("hold "+spec.String(), spec.ColorScheme, spec.ReducedMotion)
+		foreignMedia()
+		wantMedia("a foreign media override under "+spec.String(), spec.ColorScheme, spec.ReducedMotion)
+	}
+
+	if err := RemoteSetDeviceEmulation(ctx, sess, nil, 5*time.Second); err != nil {
+		t.Fatalf("clear viewport: %v", err)
+	}
+	select {
+	case err := <-held:
+		if err != nil {
+			t.Fatalf("holder: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("holder still running after clear")
+	}
+	wantMedia("clear", "", "")
+}
+
 // recordingTransport keeps each CDP method with its params. It answers with
 // respond's result, or an empty result.
 type recordingTransport struct {
@@ -369,22 +644,119 @@ func (r *recordingTransport) Read(_ context.Context, m *cdproto.Message) error {
 	return nil
 }
 
+// mediaCalls decodes the feature lists of every Emulation.setEmulatedMedia
+// call, each as "name=value" strings in call order.
+func mediaCalls(t *testing.T, calls []recordedCall) [][]string {
+	t.Helper()
+	var out [][]string
+	for _, call := range calls {
+		if call.Method != "Emulation.setEmulatedMedia" {
+			continue
+		}
+		var params struct {
+			Features []struct {
+				Name  string `json:"name"`
+				Value string `json:"value"`
+			} `json:"features"`
+		}
+		if err := json.Unmarshal([]byte(call.Params), &params); err != nil {
+			t.Fatalf("decode media params %s: %v", call.Params, err)
+		}
+		features := []string{}
+		for _, f := range params.Features {
+			features = append(features, f.Name+"="+f.Value)
+		}
+		out = append(out, features)
+	}
+	return out
+}
+
 // A forced re-apply (the same spec after a drift) must change the media
-// feature first, so Chrome cannot skip it as a repeat.
-func TestHeldEmulationForceNudgesColorScheme(t *testing.T) {
+// features first, so Chrome cannot skip it as a repeat. Then one call carries
+// every feature of the spec.
+func TestHeldEmulationForceNudgesMediaFeatures(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		spec DeviceEmulation
+		want []string
+	}{
+		{"color scheme", DeviceEmulation{ColorScheme: ColorSchemeDark}, []string{"prefers-color-scheme=dark"}},
+		{"reduced motion", DeviceEmulation{ReducedMotion: ReducedMotionReduce}, []string{"prefers-reduced-motion=reduce"}},
+		{"both", DeviceEmulation{ColorScheme: ColorSchemeLight, ReducedMotion: ReducedMotionNoPreference},
+			[]string{"prefers-color-scheme=light", "prefers-reduced-motion=no-preference"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := &recordingTransport{}
+			spec := tc.spec
+			spec.Width, spec.Height = 390, 844
+			if err := applyHeldEmulation(context.Background(), conn, &spec, true); err != nil {
+				t.Fatal(err)
+			}
+			media := mediaCalls(t, conn.calls)
+			if len(media) != 2 || len(media[0]) != 0 || strings.Join(media[1], ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("media calls = %v, want [] and then %v", media, tc.want)
+			}
+		})
+	}
+}
+
+// Emulation.setEmulatedMedia replaces the page's whole feature list. A spec
+// with a colour scheme and reduced motion sends both in one call on both the
+// raw and the chromedp path, so neither clears the other.
+func TestMediaFeaturesTravelTogether(t *testing.T) {
 	conn := &recordingTransport{}
-	dark := &DeviceEmulation{Width: 390, Height: 844, ColorScheme: ColorSchemeDark}
-	if err := applyHeldEmulation(context.Background(), conn, dark, true); err != nil {
+	both := &DeviceEmulation{Width: 390, Height: 844, ColorScheme: ColorSchemeDark, ReducedMotion: ReducedMotionReduce}
+	if err := applyEmulationOnConn(context.Background(), conn, both); err != nil {
 		t.Fatal(err)
 	}
-	var media []string
-	for _, call := range conn.calls {
-		if call.Method == "Emulation.setEmulatedMedia" {
-			media = append(media, call.Params)
+	want := "prefers-color-scheme=dark,prefers-reduced-motion=reduce"
+	if media := mediaCalls(t, conn.calls); len(media) != 1 || strings.Join(media[0], ",") != want {
+		t.Fatalf("media calls = %v, want one call with %s", media, want)
+	}
+	for _, tc := range []struct {
+		scheme, motion string
+		want           []string
+	}{
+		{"", "", nil},
+		{ColorSchemeDark, "", []string{"prefers-color-scheme: dark"}},
+		{"", ReducedMotionReduce, []string{"prefers-reduced-motion: reduce"}},
+		{ColorSchemeLight, ReducedMotionNoPreference, []string{"prefers-color-scheme: light", "prefers-reduced-motion: no-preference"}},
+	} {
+		var got []string
+		for _, f := range mediaFeatures(tc.scheme, tc.motion) {
+			got = append(got, f.Name+": "+f.Value)
+		}
+		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Fatalf("mediaFeatures(%q, %q) = %v, want %v", tc.scheme, tc.motion, got, tc.want)
 		}
 	}
-	if len(media) != 2 || strings.Contains(media[0], "dark") || !strings.Contains(media[1], `"value":"dark"`) {
-		t.Fatalf("media calls = %v, want a cleared feature and then dark", media)
+	if q := mediaQuery(ColorSchemeDark, ReducedMotionReduce); q != "(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" {
+		t.Fatalf("mediaQuery = %q", q)
+	}
+	if q := mediaQuery("", ""); q != "" {
+		t.Fatalf("mediaQuery with no features = %q, want empty", q)
+	}
+
+	// Through the session API: adding reduced motion keeps the colour scheme,
+	// and dropping the colour scheme keeps reduced motion.
+	_, sess := newFakeEmulatingChrome(t)
+	ctx := context.Background()
+	for _, step := range []struct{ scheme, motion string }{
+		{ColorSchemeDark, ""},
+		{ColorSchemeDark, ReducedMotionReduce},
+		{"", ReducedMotionReduce},
+	} {
+		spec := &DeviceEmulation{Width: 390, Height: 844, ColorScheme: step.scheme, ReducedMotion: step.motion}
+		if err := RemoteSetDeviceEmulation(ctx, sess, spec, 5*time.Second); err != nil {
+			t.Fatalf("set %s: %v", spec, err)
+		}
+		png, err := RemoteScreenshotCurrentWithTimeout(sess, false, 5*time.Second)
+		if err != nil {
+			t.Fatalf("capture %s: %v", spec, err)
+		}
+		if want := "w=390 dpr=1" + strings.TrimPrefix(spec.String(), "390x844"); string(png) != want {
+			t.Fatalf("capture under %s = %q, want %q", spec, png, want)
+		}
 	}
 }
 
@@ -555,7 +927,7 @@ func foreignClipCapture(t *testing.T, s *Session) {
 	}
 }
 
-// Real Chrome, WORK-1320: the viewport holds between calls. Before the
+// Real Chrome: the viewport holds between calls. Before the
 // holder, each call applied the override on its own connection and Chrome
 // dropped it when the call ended, so between calls the page was back at the
 // window width and a (max-width) listener flipped on every call.
@@ -612,7 +984,7 @@ matchMedia("(max-width: 760px)").addEventListener("change", e => hits.push(e.mat
 		}
 	}
 
-	// WORK-1428: captures run on the holder's connection, in device pixels,
+	// Captures run on the holder's connection, in device pixels,
 	// and leave the page at the held DPR (an exec-connection capture came
 	// out at DPR 1 and reset the page to DPR 1).
 	s, _ := LoadSession(name)
@@ -840,7 +1212,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => flips
 			t.Fatalf("foreign dial: %v", err)
 		}
 		defer conn.Close()
-		if _, err := cdpCall(fctx, conn, 1, "Emulation.setEmulatedMedia", mediaParams(other)); err != nil {
+		if _, err := cdpCall(fctx, conn, 1, "Emulation.setEmulatedMedia", mediaParams(other, "")); err != nil {
 			t.Fatalf("foreign media: %v", err)
 		}
 	}()
@@ -909,5 +1281,276 @@ func TestStatelessColorSchemeRealChrome(t *testing.T) {
 		if scheme == ColorSchemeDark && luma > 40 || scheme == ColorSchemeLight && luma < 215 {
 			t.Fatalf("%s: background luma %d", scheme, luma)
 		}
+	}
+}
+
+func TestLaunchReducedMotionIsValidatedBeforeLaunch(t *testing.T) {
+	opts := DefaultLaunch()
+	opts.ReducedMotion = "off"
+	if _, err := opts.normalize(); err == nil || !strings.Contains(err.Error(), `reduced motion "off"`) {
+		t.Fatalf("normalize error = %v, want the reduced motion rejected", err)
+	}
+	// One media call carries both features before the navigation.
+	for _, o := range []LaunchOptions{
+		{ReducedMotion: ReducedMotionReduce},
+		{ColorScheme: ColorSchemeDark, ReducedMotion: ReducedMotionReduce},
+	} {
+		if got := launchNavigate(o, "about:blank"); len(got) != 3 {
+			t.Fatalf("%+v: %d actions, want media + navigate + body wait", o, len(got))
+		}
+	}
+	t.Setenv("SNAPREF_HOME", t.TempDir())
+	if _, err := Open(OpenOptions{Name: "motion-open", ReducedMotion: "off"}); err == nil || !strings.Contains(err.Error(), `reduced motion "off"`) {
+		t.Fatalf("Open error = %v, want the reduced motion rejected before launch", err)
+	}
+}
+
+// plainMedia reads the reduced-motion and colour-scheme matches and the
+// recorded reduce flips over a connection that applies no emulation: the
+// page's state between calls.
+func plainMedia(t *testing.T, s *Session) (reduce, dark bool, flips []bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	conn, err := dialFirstPageNoEmulation(ctx, s)
+	if err != nil {
+		t.Fatalf("plain dial: %v", err)
+	}
+	defer conn.Close()
+	raw, err := cdpCall(ctx, conn, 1, "Runtime.evaluate", map[string]any{
+		"expression": `JSON.stringify({reduce: matchMedia("(prefers-reduced-motion: reduce)").matches,
+  dark: matchMedia("(prefers-color-scheme: dark)").matches, flips: window.flips || []})`,
+		"returnByValue": true,
+	})
+	if err != nil {
+		t.Fatalf("plain eval: %v", err)
+	}
+	var r struct {
+		Result struct {
+			Value string `json:"value"`
+		} `json:"result"`
+	}
+	var v struct {
+		Reduce bool   `json:"reduce"`
+		Dark   bool   `json:"dark"`
+		Flips  []bool `json:"flips"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil || json.Unmarshal([]byte(r.Result.Value), &v) != nil {
+		t.Fatalf("plain eval decode: %s", raw)
+	}
+	return v.Reduce, v.Dark, v.Flips
+}
+
+// Real Chrome: reduced motion holds between calls together with a colour
+// scheme, a one-shot size keeps both, a one-shot reduced motion ends with its
+// capture, and the holder repairs both after another client clears them.
+func TestReducedMotionHoldsBetweenCallsRealChrome(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping browser integration test in -short mode")
+	}
+	requireManagedChromeForTesting(t)
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<!doctype html><html><head><meta name="viewport" content="width=device-width">
+<style>html,body{margin:0;height:100%;background:#fff} @media (prefers-reduced-motion: reduce){html,body{background:#000}}</style></head>
+<body><main>motion fixture</main><script>window.flips = [];
+matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", e => flips.push(e.matches));</script></body></html>`)
+	}))
+	defer fixture.Close()
+
+	holdCtx, stopHolders := context.WithCancel(context.Background())
+	held := make(chan error, 4)
+	prev := EmulationHolderLauncher
+	EmulationHolderLauncher = func(name string, pid int) error {
+		go func() { held <- HoldSessionEmulation(holdCtx, name, pid) }()
+		return nil
+	}
+	defer func() { stopHolders(); EmulationHolderLauncher = prev }()
+
+	const name = "reduced-motion-hold-e2e"
+	sess, err := Open(OpenOptions{Name: name, Runtime: RuntimeChromeForTesting, ReadyTimeout: 30 * time.Second})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer Close(name, true)
+	ctx := context.Background()
+	if err := RemoteNavigate(ctx, sess, fixture.URL, 30*time.Second); err != nil {
+		t.Fatalf("navigate: %v", err)
+	}
+	// Chrome starts with the host's preferences. Hold the other value of
+	// each, so the test sees a real change on any host.
+	startReduce, startDark, _ := plainMedia(t, sess)
+	heldReduce, heldDark := !startReduce, !startDark
+	heldMotion, otherMotion := ReducedMotionReduce, ReducedMotionNoPreference
+	if !heldReduce {
+		heldMotion, otherMotion = otherMotion, heldMotion
+	}
+	heldScheme := ColorSchemeDark
+	if !heldDark {
+		heldScheme = ColorSchemeLight
+	}
+	spec := &DeviceEmulation{Width: 1280, Height: 800, ColorScheme: heldScheme, ReducedMotion: heldMotion}
+	if err := RemoteSetDeviceEmulation(ctx, sess, spec, 10*time.Second); err != nil {
+		t.Fatalf("set viewport: %v", err)
+	}
+	query := mediaQuery(heldScheme, heldMotion)
+	for i := 0; i < 3; i++ {
+		s, err := LoadSession(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var matches bool
+		if err := RemoteEval(ctx, s, "", `matchMedia("`+query+`").matches`, &matches, 10*time.Second); err != nil || !matches {
+			t.Fatalf("call %d: %s = %v, err %v", i, query, matches, err)
+		}
+		if isReduce, isDark, flips := plainMedia(t, s); isReduce != heldReduce || isDark != heldDark || len(flips) != 1 || flips[0] != heldReduce {
+			t.Fatalf("between calls after call %d: reduce %v dark %v flips %v; want %v %v [%v]", i, isReduce, isDark, flips, heldReduce, heldDark, heldReduce)
+		}
+	}
+
+	s, _ := LoadSession(name)
+	capture := func(opts ScreenshotCurrentOptions) []byte {
+		t.Helper()
+		opts.Timeout = 20 * time.Second
+		png, err := RemoteScreenshotCurrentWithOptions(ctx, s, opts)
+		if err != nil {
+			t.Fatalf("screenshot-current %+v: %v", opts.Emulation, err)
+		}
+		return png
+	}
+	waitHeld := func(step string) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			if isReduce, isDark, _ := plainMedia(t, s); isReduce == heldReduce && isDark == heldDark {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("after %s: the page is not %s again", step, query)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	// The fixture is black with reduced motion and white without.
+	wantMotion := func(step string, png []byte, motion string) {
+		t.Helper()
+		luma := pngLuma(t, png, 5, 5)
+		if motion == ReducedMotionReduce && luma > 40 || motion == ReducedMotionNoPreference && luma < 215 {
+			t.Fatalf("%s: luma %d, want a %s page", step, luma, motion)
+		}
+	}
+	wantMotion("held capture", capture(ScreenshotCurrentOptions{}), heldMotion)
+	wantMotion("one-shot size", capture(ScreenshotCurrentOptions{Emulation: &DeviceEmulation{Width: 390, Height: 844}}), heldMotion)
+	waitHeld("a one-shot size")
+	wantMotion("one-shot "+otherMotion, capture(ScreenshotCurrentOptions{Emulation: &DeviceEmulation{Width: 390, Height: 844, ReducedMotion: otherMotion}}), otherMotion)
+	waitHeld("a one-shot " + otherMotion + " capture")
+
+	// Another client that sets and drops a media override clears both
+	// features; the holder sees it and applies both again in one call.
+	foreignMedia := func() {
+		t.Helper()
+		fctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		conn, err := dialFirstPageNoEmulation(fctx, s)
+		if err != nil {
+			t.Fatalf("foreign dial: %v", err)
+		}
+		defer conn.Close()
+		if _, err := cdpCall(fctx, conn, 1, "Emulation.setEmulatedMedia", mediaParams("", otherMotion)); err != nil {
+			t.Fatalf("foreign media: %v", err)
+		}
+	}
+	foreignMedia()
+	waitHeld("a foreign media override")
+
+	// Reduced motion alone is held and repaired as well; the colour scheme
+	// returns to the host's own value.
+	motionOnly := &DeviceEmulation{Width: 1280, Height: 800, ReducedMotion: heldMotion}
+	if err := RemoteSetDeviceEmulation(ctx, s, motionOnly, 10*time.Second); err != nil {
+		t.Fatalf("set reduced motion only: %v", err)
+	}
+	heldDark, query = startDark, mediaQuery("", heldMotion)
+	waitHeld("a reduced-motion-only spec")
+	foreignMedia()
+	waitHeld("a foreign media override of a reduced-motion-only spec")
+
+	if err := RemoteSetDeviceEmulation(ctx, s, nil, 10*time.Second); err != nil {
+		t.Fatalf("clear viewport: %v", err)
+	}
+	select {
+	case err := <-held:
+		if err != nil {
+			t.Fatalf("holder: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("holder still running after clear")
+	}
+	if isReduce, isDark, _ := plainMedia(t, s); isReduce != startReduce || isDark != startDark {
+		t.Fatalf("after clear: reduce %v dark %v, want the start %v %v", isReduce, isDark, startReduce, startDark)
+	}
+}
+
+// Real Chrome: a stateless launch applies reduced motion and a colour scheme
+// before first paint, and Open persists both with the window size.
+func TestStatelessAndOpenReducedMotionRealChrome(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping browser integration test in -short mode")
+	}
+	requireManagedChromeForTesting(t)
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<!doctype html><html><head><style>html,body{margin:0;background:#fff}
+@media (prefers-reduced-motion: reduce){html,body{background:#000}}</style></head>
+<body><script>window.firstPaint = {reduce: matchMedia("(prefers-reduced-motion: reduce)").matches,
+  dark: matchMedia("(prefers-color-scheme: dark)").matches};</script></body></html>`)
+	}))
+	defer fixture.Close()
+
+	type firstPaint struct {
+		Reduce bool `json:"reduce"`
+		Dark   bool `json:"dark"`
+	}
+	for _, motion := range []string{ReducedMotionReduce, ReducedMotionNoPreference} {
+		opts := DefaultLaunch()
+		opts.Runtime = RuntimeChromeForTesting
+		opts.Viewport = Viewport{Width: 400, Height: 300}
+		opts.ColorScheme = ColorSchemeDark
+		opts.ReducedMotion = motion
+		var got firstPaint
+		if err := Eval(context.Background(), opts, fixture.URL, `window.firstPaint`, &got); err != nil {
+			t.Fatalf("%s eval: %v", motion, err)
+		}
+		if got.Reduce != (motion == ReducedMotionReduce) || !got.Dark {
+			t.Fatalf("%s: the page script saw %+v before first paint, want reduce=%v and dark", motion, got, motion == ReducedMotionReduce)
+		}
+		png, err := Screenshot(context.Background(), opts, fixture.URL)
+		if err != nil {
+			t.Fatalf("%s screenshot: %v", motion, err)
+		}
+		luma := pngLuma(t, png, 10, 10)
+		if motion == ReducedMotionReduce && luma > 40 || motion == ReducedMotionNoPreference && luma < 215 {
+			t.Fatalf("%s: background luma %d", motion, luma)
+		}
+	}
+
+	const name = "reduced-motion-open-e2e"
+	sess, err := Open(OpenOptions{
+		Name: name, Runtime: RuntimeChromeForTesting, ReadyTimeout: 30 * time.Second,
+		ColorScheme: ColorSchemeDark, ReducedMotion: " Reduce ",
+	})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer Close(name, true)
+	want := DeviceEmulation{Width: 1440, Height: 900, ColorScheme: ColorSchemeDark, ReducedMotion: ReducedMotionReduce}
+	if sess.Emulation == nil || *sess.Emulation != want {
+		t.Fatalf("Open emulation = %+v, want %+v", sess.Emulation, want)
+	}
+	if err := RemoteNavigate(context.Background(), sess, fixture.URL, 30*time.Second); err != nil {
+		t.Fatalf("navigate: %v", err)
+	}
+	var got firstPaint
+	if err := RemoteEval(context.Background(), sess, "", `window.firstPaint`, &got, 10*time.Second); err != nil || !got.Reduce || !got.Dark {
+		t.Fatalf("opened session first paint = %+v, err %v; want reduce and dark", got, err)
 	}
 }

@@ -896,8 +896,9 @@ type ScreenshotCurrentOptions struct {
 	CaptureBeyondViewport bool
 	Timeout               time.Duration // 0 = 60s
 	// Emulation, when set, is a one-shot device override for this capture
-	// only. Afterwards the page returns to the session's persisted emulation,
-	// or to none.
+	// only. It keeps the session's colour scheme and reduced motion unless it
+	// sets its own. Afterwards the page returns to the session's persisted
+	// emulation, or to none.
 	Emulation *DeviceEmulation
 	// Navigate, when set, loads this URL first on the same connection, so the
 	// page loads under Emulation (JS that reads the width at load sees it).
@@ -922,11 +923,16 @@ func RemoteScreenshotCurrentWithOptions(parent context.Context, s *Session, opts
 		if err := opts.Emulation.Validate(); err != nil {
 			return nil, err
 		}
-		if opts.Emulation.ColorScheme == "" && s.Emulation != nil && s.Emulation.ColorScheme != "" {
-			// A one-shot size keeps the session's colour scheme unless it
-			// names its own.
+		if s.Emulation != nil {
+			// A one-shot size keeps the session's colour scheme and reduced
+			// motion unless it names its own.
 			oneShot := *opts.Emulation
-			oneShot.ColorScheme = s.Emulation.ColorScheme
+			if oneShot.ColorScheme == "" {
+				oneShot.ColorScheme = s.Emulation.ColorScheme
+			}
+			if oneShot.ReducedMotion == "" {
+				oneShot.ReducedMotion = s.Emulation.ReducedMotion
+			}
 			opts.Emulation = &oneShot
 		}
 	}

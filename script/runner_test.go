@@ -649,3 +649,76 @@ func nonEmptyLines(s string) []string {
 	}
 	return out
 }
+
+// emulatingFake is fakeDriver plus browser.EmulationDriver.
+type emulatingFake struct {
+	*fakeDriver
+	specs []browser.DeviceEmulation
+}
+
+func (e *emulatingFake) SetEmulation(_ context.Context, _ string, spec *browser.DeviceEmulation) error {
+	if spec == nil {
+		e.rec("viewport reset")
+		return nil
+	}
+	e.specs = append(e.specs, *spec)
+	e.rec("emulate %s", spec)
+	return e.fail["viewport"]
+}
+
+func TestViewportVerbCarriesReducedMotion(t *testing.T) {
+	p, err := LoadYAML([]byte(`
+name: motion
+session: s
+steps:
+  - verb: viewport
+    width: 390
+    height: 844
+    color_scheme: " Dark "
+    reduced_motion: " Reduce "
+    capture: vp
+  - verb: viewport
+    reset: true
+`))
+	if err != nil {
+		t.Fatalf("LoadYAML: %v", err)
+	}
+	if err := p.Validate(); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	if p.Steps[0].ReducedMotion != " Reduce " {
+		t.Fatalf("reduced_motion not parsed: %q", p.Steps[0].ReducedMotion)
+	}
+	t.Setenv("SNAPREF_HOME", t.TempDir())
+	f := &emulatingFake{fakeDriver: newFake()}
+	var sink strings.Builder
+	rep, err := NewRunner(f).Run(context.Background(), p, RunOptions{AllowDrive: true, Sink: &sink, Now: fixedClock()})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !rep.OK {
+		t.Fatalf("viewport steps should pass: %+v", rep.Steps)
+	}
+	want := browser.DeviceEmulation{Width: 390, Height: 844, ColorScheme: "dark", ReducedMotion: "reduce"}
+	if len(f.specs) != 1 || f.specs[0] != want {
+		t.Fatalf("emulation specs = %+v, want [%+v]", f.specs, want)
+	}
+	if got := rep.Steps[0].Captured["vp"]; got != "390x844 dark motion:reduce" {
+		t.Fatalf("captured viewport value = %v", got)
+	}
+	if len(f.calls) != 2 || f.calls[1] != "viewport reset" {
+		t.Fatalf("calls = %v, want the emulation and then a reset", f.calls)
+	}
+}
+
+func TestViewportStepValidatesReducedMotion(t *testing.T) {
+	if err := (Step{Verb: VerbViewport, ReducedMotion: "no-preference"}).validate(); err != nil {
+		t.Fatalf("reduced_motion alone should satisfy the viewport step: %v", err)
+	}
+	if err := (Step{Verb: VerbViewport, Width: 390, Height: 844, ReducedMotion: "off"}).validate(); err == nil || !strings.Contains(err.Error(), `reduced motion "off"`) {
+		t.Fatalf(`reduced_motion "off" error = %v, want rejection`, err)
+	}
+	if err := (Step{Verb: VerbViewport}).validate(); err == nil || !strings.Contains(err.Error(), "reduced_motion") {
+		t.Fatalf("empty viewport step error = %v, want it to name reduced_motion", err)
+	}
+}

@@ -215,13 +215,14 @@ func (s *server) tools() []map[string]any {
 		},
 		{
 			"name":        "browser_screenshot",
-			"description": "Capture the session's current page to a unique managed temp file and return its path (read-only; never inline bytes). Supports viewport_only and one-shot viewport/mobile/color_scheme. A caller-selected path requires SNAPREF_MCP_ALLOW_HOST_WRITE=1 / --allow-host-write.",
+			"description": "Capture the session's current page to a unique managed temp file and return its path (read-only; never inline bytes). Supports viewport_only and one-shot viewport/mobile/color_scheme/reduced_motion. A caller-selected path requires SNAPREF_MCP_ALLOW_HOST_WRITE=1 / --allow-host-write.",
 			"inputSchema": sessionSchema(map[string]any{
-				"path":          map[string]any{"type": "string", "description": "Optional caller-selected output path; disabled unless host-write authority is explicitly enabled"},
-				"viewport_only": map[string]any{"type": "boolean", "description": "Capture only the current viewport (default false = full page)"},
-				"viewport":      map[string]any{"type": "string", "description": "Optional one-shot WxH viewport for this capture"},
-				"mobile":        map[string]any{"type": "boolean", "description": "Optional one-shot mobile emulation for this capture"},
-				"color_scheme":  map[string]any{"type": "string", "enum": []string{"light", "dark"}, "description": "Optional one-shot prefers-color-scheme"},
+				"path":           map[string]any{"type": "string", "description": "Optional caller-selected output path; disabled unless host-write authority is explicitly enabled"},
+				"viewport_only":  map[string]any{"type": "boolean", "description": "Capture only the current viewport (default false = full page)"},
+				"viewport":       map[string]any{"type": "string", "description": "Optional one-shot WxH viewport for this capture"},
+				"mobile":         map[string]any{"type": "boolean", "description": "Optional one-shot mobile emulation for this capture"},
+				"color_scheme":   map[string]any{"type": "string", "enum": []string{"light", "dark"}, "description": "Optional one-shot prefers-color-scheme"},
+				"reduced_motion": map[string]any{"type": "string", "enum": []string{"reduce", "no-preference"}, "description": "Optional one-shot prefers-reduced-motion"},
 			}),
 		},
 		{
@@ -334,15 +335,16 @@ func (s *server) tools() []map[string]any {
 		},
 		{
 			"name":        "browser_viewport",
-			"description": "Set or reset persistent session viewport size, mobile/DPR/touch emulation, and prefers-color-scheme" + driveNote + ".",
+			"description": "Set or reset persistent session viewport size, mobile/DPR/touch emulation, prefers-color-scheme, and prefers-reduced-motion" + driveNote + ".",
 			"inputSchema": sessionSchema(map[string]any{
-				"width":        map[string]any{"type": "number", "description": "Viewport width in CSS px"},
-				"height":       map[string]any{"type": "number", "description": "Viewport height in CSS px"},
-				"mobile":       map[string]any{"type": "boolean", "description": "Enable mobile meta-viewport + DPR 2 + touch"},
-				"dpr":          map[string]any{"type": "number", "description": "Device scale factor"},
-				"touch":        map[string]any{"type": "boolean", "description": "Enable touch events"},
-				"color_scheme": map[string]any{"type": "string", "enum": []string{"light", "dark"}, "description": "prefers-color-scheme emulation"},
-				"reset":        map[string]any{"type": "boolean", "description": "Clear persisted viewport/color-scheme emulation"},
+				"width":          map[string]any{"type": "number", "description": "Viewport width in CSS px"},
+				"height":         map[string]any{"type": "number", "description": "Viewport height in CSS px"},
+				"mobile":         map[string]any{"type": "boolean", "description": "Enable mobile meta-viewport + DPR 2 + touch"},
+				"dpr":            map[string]any{"type": "number", "description": "Device scale factor"},
+				"touch":          map[string]any{"type": "boolean", "description": "Enable touch events"},
+				"color_scheme":   map[string]any{"type": "string", "enum": []string{"light", "dark"}, "description": "prefers-color-scheme emulation"},
+				"reduced_motion": map[string]any{"type": "string", "enum": []string{"reduce", "no-preference"}, "description": "prefers-reduced-motion emulation"},
+				"reset":          map[string]any{"type": "boolean", "description": "Clear persisted viewport/color-scheme/reduced-motion emulation"},
 			}),
 		},
 		{
@@ -501,8 +503,16 @@ func (s *server) callTool(params json.RawMessage) (string, bool) {
 		}
 		viewportOnly := boolArg("viewport_only")
 		var oneShot *browser.DeviceEmulation
-		if vpStr := strings.TrimSpace(str("viewport")); vpStr != "" || boolArg("mobile") || strings.TrimSpace(str("color_scheme")) != "" {
-			spec := &browser.DeviceEmulation{Mobile: boolArg("mobile"), ColorScheme: strings.TrimSpace(str("color_scheme"))}
+		motion := strings.TrimSpace(str("reduced_motion"))
+		if motion != "" {
+			norm, err := browser.ValidateReducedMotion(motion)
+			if err != nil {
+				return err.Error(), true
+			}
+			motion = norm
+		}
+		if vpStr := strings.TrimSpace(str("viewport")); vpStr != "" || boolArg("mobile") || strings.TrimSpace(str("color_scheme")) != "" || motion != "" {
+			spec := &browser.DeviceEmulation{Mobile: boolArg("mobile"), ColorScheme: strings.TrimSpace(str("color_scheme")), ReducedMotion: motion}
 			if vpStr != "" {
 				w, h, vpErr := parseViewportWxH(vpStr)
 				if vpErr != nil {

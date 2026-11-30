@@ -28,6 +28,7 @@ type OpenOptions struct {
 	HeadfulOffscreen bool // keep required headful automation from interrupting the desktop
 	Viewport         Viewport
 	ColorScheme      string // optional initial prefers-color-scheme: light | dark
+	ReducedMotion    string // optional initial prefers-reduced-motion: reduce | no-preference
 	Reuse            bool   // return an already-running owned session instead of failing
 	ExtensionPath    string
 	ReadyTimeout     time.Duration // default 15s
@@ -68,6 +69,13 @@ func openLocked(o OpenOptions) (*Session, error) {
 			return nil, err
 		}
 		o.ColorScheme = normalized
+	}
+	if o.ReducedMotion != "" {
+		normalized, err := ValidateReducedMotion(o.ReducedMotion)
+		if err != nil {
+			return nil, err
+		}
+		o.ReducedMotion = normalized
 	}
 	existing, existingErr := LoadSession(o.Name)
 	if existingErr != nil && !errors.Is(existingErr, os.ErrNotExist) {
@@ -233,11 +241,12 @@ func openLocked(o OpenOptions) (*Session, error) {
 		}
 		return nil, cleanupErr
 	}
-	if o.ColorScheme != "" {
+	if o.ColorScheme != "" || o.ReducedMotion != "" {
 		s.Emulation = &DeviceEmulation{
-			Width:       o.Viewport.Width,
-			Height:      o.Viewport.Height,
-			ColorScheme: o.ColorScheme,
+			Width:         o.Viewport.Width,
+			Height:        o.Viewport.Height,
+			ColorScheme:   o.ColorScheme,
+			ReducedMotion: o.ReducedMotion,
 		}
 		_ = SaveSession(s)
 	}

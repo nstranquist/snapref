@@ -741,3 +741,75 @@ func TestConsoleEvalStateReachesPayloadAndAudit(t *testing.T) {
 		t.Fatalf("audit detail missing the eval state: %s", audit.String())
 	}
 }
+
+// emulatingDriver is fakeDriver plus the emulation and one-shot screenshot
+// extensions of the production driver.
+type emulatingDriver struct {
+	*fakeDriver
+	specs    []browser.DeviceEmulation
+	oneShots []browser.DeviceEmulation
+}
+
+func (d *emulatingDriver) SetEmulation(_ context.Context, _ string, spec *browser.DeviceEmulation) error {
+	if spec != nil {
+		d.specs = append(d.specs, *spec)
+	}
+	return nil
+}
+
+func (d *emulatingDriver) ScreenshotWithOptions(_ context.Context, _, path string, _ bool, oneShot *browser.DeviceEmulation) (browser.ScreenshotArtifact, error) {
+	if oneShot != nil {
+		d.oneShots = append(d.oneShots, *oneShot)
+	}
+	return browser.ScreenshotArtifact{Path: "/tmp/x.png", WidthPX: 1, HeightPX: 1}, nil
+}
+
+func TestViewportAndScreenshotCarryReducedMotion(t *testing.T) {
+	d := &emulatingDriver{fakeDriver: &fakeDriver{}}
+	s := newTestServer(d, true, nil)
+
+	if out, isErr := call(s, "browser_viewport", map[string]any{
+		"session": "a", "width": 1280, "height": 800, "color_scheme": "dark", "reduced_motion": " Reduce ",
+	}); isErr {
+		t.Fatalf("browser_viewport: %s", out)
+	}
+	want := browser.DeviceEmulation{Width: 1280, Height: 800, ColorScheme: "dark", ReducedMotion: "reduce"}
+	if len(d.specs) != 1 || d.specs[0] != want {
+		t.Fatalf("viewport specs = %+v, want [%+v]", d.specs, want)
+	}
+	if out, isErr := call(s, "browser_viewport", map[string]any{"session": "a", "width": 1280, "height": 800, "reduced_motion": "off"}); !isErr || !strings.Contains(out, `reduced motion "off"`) || len(d.specs) != 1 {
+		t.Fatalf("invalid reduced_motion = %q isErr=%v specs=%d", out, isErr, len(d.specs))
+	}
+	if out, isErr := call(s, "browser_viewport", map[string]any{"session": "a"}); !isErr || !strings.Contains(out, "reduced_motion") {
+		t.Fatalf("empty browser_viewport = %q isErr=%v, want an error naming reduced_motion", out, isErr)
+	}
+
+	if out, isErr := call(s, "browser_screenshot", map[string]any{"session": "a", "viewport": "390x844", "reduced_motion": "no-preference"}); isErr {
+		t.Fatalf("browser_screenshot: %s", out)
+	}
+	wantShot := browser.DeviceEmulation{Width: 390, Height: 844, ReducedMotion: "no-preference"}
+	if len(d.oneShots) != 1 || d.oneShots[0] != wantShot {
+		t.Fatalf("one-shot specs = %+v, want [%+v]", d.oneShots, wantShot)
+	}
+	if out, isErr := call(s, "browser_screenshot", map[string]any{"session": "a", "reduced_motion": "sometimes"}); !isErr || !strings.Contains(out, `reduced motion "sometimes"`) || len(d.oneShots) != 1 {
+		t.Fatalf("invalid one-shot reduced_motion = %q isErr=%v", out, isErr)
+	}
+
+	// tools/list advertises the parameter with its closed set of values.
+	advertised := 0
+	for _, tool := range s.tools() {
+		name, _ := tool["name"].(string)
+		if name != "browser_viewport" && name != "browser_screenshot" {
+			continue
+		}
+		props, _ := tool["inputSchema"].(map[string]any)["properties"].(map[string]any)
+		param, _ := props["reduced_motion"].(map[string]any)
+		if enum, _ := param["enum"].([]string); strings.Join(enum, ",") != "reduce,no-preference" {
+			t.Fatalf("%s reduced_motion schema = %+v", name, param)
+		}
+		advertised++
+	}
+	if advertised != 2 {
+		t.Fatalf("reduced_motion advertised on %d tools, want 2", advertised)
+	}
+}

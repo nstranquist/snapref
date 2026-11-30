@@ -1,7 +1,7 @@
 # Release checklist
 
 Public source is at https://github.com/nstranquist/snapref. The current
-tag is `v0.3.0` (2026-11-30). Complete the remaining items before a signed 1.0.
+tag is `v0.3.2` (2026-11-30). Complete the remaining items before a signed 1.0.
 
 - [x] Clear the public name and module path with the repository owner. Public name is SnapRef; module path is `github.com/nstranquist/snapref`.
 - [x] Run `make verify-release` from a clean standalone checkout.
@@ -17,7 +17,7 @@ tag is `v0.3.0` (2026-11-30). Complete the remaining items before a signed 1.0.
 - [x] Review `NOTICE`, `THIRD_PARTY_NOTICES.md`, every bundled license text,
   and the managed-browser terms.
 - [x] Confirm that `VERSION`, `package.json`, the CLI version, the intended tag,
-  and `CHANGELOG.md` agree (`0.3.0` / tag `v0.3.0`).
+  and `CHANGELOG.md` agree (`0.3.2` / tag `v0.3.2`).
 - [x] Verify every entry in `SHA256SUMS` against the final archives (done for
   `v0.2.0-rc.2`; `v0.2.0`, `v0.2.1`, `v0.2.2`, `v0.2.3`, `v0.2.4` and `v0.2.5` have no published archives yet).
 - [x] Keep Nicos adapters and control-plane code outside this repository.

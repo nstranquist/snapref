@@ -24,6 +24,7 @@ type LaunchOptions struct {
 	UserAgent       string
 	Viewport        Viewport
 	ColorScheme     string // prefers-color-scheme: "" (page default), light or dark
+	ReducedMotion   string // prefers-reduced-motion: "" (page default), reduce or no-preference
 	resolvedRuntime ResolvedRuntime
 	runtimeUnlock   func()
 }
@@ -47,6 +48,9 @@ func (o *LaunchOptions) normalize() (LaunchOptions, error) {
 	out := *o
 	out.runtimeUnlock = nil
 	if err := validColorScheme(out.ColorScheme); err != nil {
+		return out, err
+	}
+	if err := validReducedMotion(out.ReducedMotion); err != nil {
 		return out, err
 	}
 	request := RuntimeRequest{
@@ -103,12 +107,12 @@ func newAllocCtx(parent context.Context, o LaunchOptions) (context.Context, cont
 }
 
 // launchNavigate is the start of every stateless run: the launch's colour
-// scheme (set before the page loads, so first paint already matches), then
-// the navigation and the body wait.
+// scheme and reduced motion in one media call (set before the page loads, so
+// first paint already matches), then the navigation and the body wait.
 func launchNavigate(o LaunchOptions, url string) []chromedp.Action {
 	actions := []chromedp.Action{}
-	if o.ColorScheme != "" {
-		actions = append(actions, emulation.SetEmulatedMedia().WithFeatures(mediaFeatures(o.ColorScheme)))
+	if o.ColorScheme != "" || o.ReducedMotion != "" {
+		actions = append(actions, emulation.SetEmulatedMedia().WithFeatures(mediaFeatures(o.ColorScheme, o.ReducedMotion)))
 	}
 	return append(actions,
 		chromedp.Navigate(url),
