@@ -42,6 +42,7 @@ func TestRuntimeInstallRemediationUsesStandaloneCLI(t *testing.T) {
 }
 
 func TestResolveRuntimeRejectsIncompatibleShellBeforeInstallLookup(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("SNAPREF_HOME", t.TempDir())
 	_, err := ResolveRuntime(RuntimeRequest{Kind: RuntimeHeadlessShell, Headful: true})
 	if err == nil || !strings.Contains(err.Error(), "does not support headful") {
@@ -252,6 +253,7 @@ func TestRuntimeLockKindsCoverAutomaticResolution(t *testing.T) {
 
 func TestResolveRuntimeAutoRoutesVersionMatchedManagedCapabilities(t *testing.T) {
 	useRuntimeTestBuildVersion(t)
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("SNAPREF_HOME", t.TempDir())
 	t.Setenv("SNAPREF_CHROME", "")
 	t.Setenv("NDEV_BROWSER_CHROME", "")

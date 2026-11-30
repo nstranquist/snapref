@@ -189,24 +189,54 @@ func gzipJSONLFile(src string) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
-	out, err := os.Create(src + ".gz")
+	inClosed := false
+	defer func() {
+		if !inClosed {
+			_ = in.Close()
+		}
+	}()
+	dst := src + ".gz"
+	out, err := os.CreateTemp(filepath.Dir(src), filepath.Base(src)+".*.gz.tmp")
 	if err != nil {
+		return err
+	}
+	tmpPath := out.Name()
+	cleanupTmp := func() { _ = os.Remove(tmpPath) }
+	if err := out.Chmod(0o600); err != nil {
+		_ = out.Close()
+		cleanupTmp()
 		return err
 	}
 	zw := gzip.NewWriter(out)
 	_, copyErr := io.Copy(zw, in)
 	closeErr := zw.Close()
+	var syncErr error
+	if copyErr == nil && closeErr == nil {
+		syncErr = out.Sync()
+	}
 	outErr := out.Close()
 	if copyErr != nil {
+		cleanupTmp()
 		return copyErr
 	}
 	if closeErr != nil {
+		cleanupTmp()
 		return closeErr
 	}
+	if syncErr != nil {
+		cleanupTmp()
+		return syncErr
+	}
 	if outErr != nil {
+		cleanupTmp()
 		return outErr
 	}
+	if err := os.Rename(tmpPath, dst); err != nil {
+		cleanupTmp()
+		return err
+	}
+	inClosed = true
+	_ = in.Close()
 	return os.Remove(src)
 }
 

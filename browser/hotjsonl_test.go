@@ -1,6 +1,12 @@
 package browser
 
 import (
+	"compress/gzip"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -124,5 +130,127 @@ func TestSnapshotStatsFamilySurvivesRotate(t *testing.T) {
 	}
 	if st.Snapshots.Count != 4 {
 		t.Fatalf("snapshot family count = %d, want 4", st.Snapshots.Count)
+	}
+}
+
+func TestGzipJSONLFileAtomicWriteAndNoTempResidue(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "events.jsonl.20261130T160000Z")
+	want := "{\"ok\":true,\"seq\":1}\n{\"ok\":true,\"seq\":2}\n"
+	if err := os.WriteFile(src, []byte(want), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzipJSONLFile(src); err != nil {
+		t.Fatalf("gzipJSONLFile: %v", err)
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Fatalf("source file should be removed after atomic rename, err=%v", err)
+	}
+	dst := src + ".gz"
+	f, err := os.Open(dst)
+	if err != nil {
+		t.Fatalf("open %s: %v", dst, err)
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatalf("gzip.NewReader: %v", err)
+	}
+	defer zr.Close()
+	got, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatalf("read gzip: %v", err)
+	}
+	if string(got) != want {
+		t.Fatalf("decompressed = %q, want %q", string(got), want)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Fatalf("leftover temp file after gzipJSONLFile: %s", e.Name())
+		}
+	}
+	if isJSONLRotationSibling(filepath.Join(dir, "events.jsonl"), src+".1234.gz.tmp") {
+		t.Fatal("temp gzip sibling must be ignored by isJSONLRotationSibling")
+	}
+}
+
+func TestGzipJSONLFilePreservesSourceOnRenameFailure(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "events.jsonl.20261130T160001Z")
+	want := "{\"keep\":true}\n"
+	if err := os.WriteFile(src, []byte(want), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Blocking non-empty directory at dst forces os.Rename to fail.
+	blockingDst := src + ".gz"
+	if err := os.MkdirAll(filepath.Join(blockingDst, "nested"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzipJSONLFile(src); err == nil {
+		t.Fatal("expected gzipJSONLFile to fail when destination is a non-empty directory")
+	}
+	got, err := os.ReadFile(src)
+	if err != nil || string(got) != want {
+		t.Fatalf("source must remain intact on rename failure: got=%q err=%v", string(got), err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Fatalf("temp file not cleaned up after rename failure: %s", e.Name())
+		}
+	}
+}
+
+func TestHotJSONLConcurrentAppendAndRotateAtomicNoDataLoss(t *testing.T) {
+	dir := t.TempDir()
+	live := filepath.Join(dir, "events.jsonl")
+	t.Setenv("SNAPREF_JSONL_MAX_BYTES", "120")
+
+	const workers = 4
+	const perWorker = 8
+	var wg sync.WaitGroup
+	errCh := make(chan error, workers*perWorker)
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < perWorker; i++ {
+				if err := appendAndRotateJSONL(live, []byte(`{"ok":true,"payload":"atomic-rotation-check"}`), 0o600); err != nil {
+					errCh <- err
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("concurrent appendAndRotateJSONL: %v", err)
+	}
+	count := 0
+	if err := forEachJSONLFamilyLine(live, func([]byte) error {
+		count++
+		return nil
+	}); err != nil {
+		t.Fatalf("forEachJSONLFamilyLine: %v", err)
+	}
+	if count != workers*perWorker {
+		t.Fatalf("total lines across rotated family = %d, want %d", count, workers*perWorker)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Fatalf("leftover temp file after concurrent rotation: %s", e.Name())
+		}
 	}
 }
