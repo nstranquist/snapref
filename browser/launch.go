@@ -27,6 +27,8 @@ type OpenOptions struct {
 	Headful          bool
 	HeadfulOffscreen bool // keep required headful automation from interrupting the desktop
 	Viewport         Viewport
+	ColorScheme      string // optional initial prefers-color-scheme: light | dark
+	Reuse            bool   // return an already-running owned session instead of failing
 	ExtensionPath    string
 	ReadyTimeout     time.Duration // default 15s
 	onProcessStart   func(int)     // internal benchmark lifecycle observer
@@ -60,6 +62,13 @@ func Open(o OpenOptions) (*Session, error) {
 }
 
 func openLocked(o OpenOptions) (*Session, error) {
+	if o.ColorScheme != "" {
+		normalized, err := ValidateColorScheme(o.ColorScheme)
+		if err != nil {
+			return nil, err
+		}
+		o.ColorScheme = normalized
+	}
 	existing, existingErr := LoadSession(o.Name)
 	if existingErr != nil && !errors.Is(existingErr, os.ErrNotExist) {
 		return nil, fmt.Errorf("inspect existing session %q: %w", o.Name, existingErr)
@@ -70,7 +79,15 @@ func openLocked(o OpenOptions) (*Session, error) {
 			return nil, fmt.Errorf("session %q has a live pid %d whose ownership could not be verified: %w", o.Name, existing.PID, ownershipErr)
 		}
 		if owned {
-			return nil, fmt.Errorf("session %q is already running (pid %d, port %d) — close it first", o.Name, existing.PID, existing.Port)
+			if o.Reuse {
+				return existing, nil
+			}
+			return nil, &SessionAlreadyOpenError{
+				Session: o.Name,
+				PID:     existing.PID,
+				Port:    existing.Port,
+				Message: fmt.Sprintf("session %q is already running (pid %d, port %d) — close it first or pass --reuse", o.Name, existing.PID, existing.Port),
+			}
 		}
 	}
 	if err := RemoveSnapshotRefs(o.Name); err != nil {
@@ -216,6 +233,10 @@ func openLocked(o OpenOptions) (*Session, error) {
 		}
 		return nil, cleanupErr
 	}
+	if o.ColorScheme != "" {
+		s.Emulation = &DeviceEmulation{ColorScheme: o.ColorScheme}
+		_ = SaveSession(s)
+	}
 	return s, nil
 }
 
@@ -320,7 +341,7 @@ func closeLocked(name string, purgeProfile bool) error {
 	s, err := LoadSession(name)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			if refErr := RemoveSnapshotRefs(name); refErr != nil {
+			if refErr := removeSessionArtifacts(name); refErr != nil {
 				return refErr
 			}
 			if !purgeProfile {
@@ -340,8 +361,8 @@ func closeLocked(name string, purgeProfile bool) error {
 	if err := RemoveSession(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := RemoveSnapshotRefs(name); err != nil {
-		return fmt.Errorf("remove snapshot refs: %w", err)
+	if err := removeSessionArtifacts(name); err != nil {
+		return err
 	}
 	if purgeProfile {
 		profileDir, err := ProfileDirFor(name)

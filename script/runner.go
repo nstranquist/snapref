@@ -331,9 +331,78 @@ func (r *Runner) execVerb(ctx context.Context, session string, st Step, sc *scop
 		v, e := r.drv.Fetch(ctx, session, sc.expand(st.URL))
 		return v, "", e
 	case VerbViewport:
+		if st.Reset {
+			if emDrv, ok := r.drv.(browser.EmulationDriver); ok {
+				return "reset", "", emDrv.SetEmulation(ctx, session, nil)
+			}
+			return "", "", fmt.Errorf("browser driver does not support viewport reset")
+		}
+		if st.Mobile || st.DPR > 0 || st.Touch || st.ColorScheme != "" {
+			if emDrv, ok := r.drv.(browser.EmulationDriver); ok {
+				spec := &browser.DeviceEmulation{
+					Width:             st.Width,
+					Height:            st.Height,
+					Mobile:            st.Mobile,
+					DeviceScaleFactor: st.DPR,
+					Touch:             st.Touch,
+					ColorScheme:       sc.expand(st.ColorScheme),
+				}
+				if st.Mobile && spec.DeviceScaleFactor == 0 {
+					spec.DeviceScaleFactor = 2
+					spec.Touch = true
+				}
+				return spec.String(), "", emDrv.SetEmulation(ctx, session, spec)
+			}
+		}
 		return fmt.Sprintf("%dx%d", st.Width, st.Height), "", r.drv.Viewport(ctx, session, st.Width, st.Height)
 	case VerbConsole:
 		return r.execConsole(ctx, session, st, sc)
+	case VerbNetwork:
+		netDrv, ok := r.drv.(browser.NetworkDriver)
+		if !ok {
+			return "", "", fmt.Errorf("browser driver does not support network capture")
+		}
+		var opts browser.NetworkCaptureOptions
+		if st.Network != nil {
+			opts = browser.NetworkCaptureOptions{
+				Navigate:     sc.expand(st.Network.Navigate),
+				Reload:       st.Network.Reload,
+				Eval:         sc.expand(st.Network.Eval),
+				Duration:     st.Network.Window.D(),
+				FailOnStatus: st.Network.FailOnStatus,
+				URLFilter:    sc.expand(st.Network.URLFilter),
+			}
+		}
+		res, err := netDrv.Network(ctx, session, opts)
+		b, _ := json.Marshal(res)
+		return string(b), "", err
+	case VerbScroll:
+		intDrv, ok := r.drv.(browser.InteractionDriver)
+		if !ok {
+			return "", "", fmt.Errorf("browser driver does not support scroll")
+		}
+		res, err := intDrv.Scroll(ctx, session, browser.ScrollOptions{
+			Selector:  sc.expand(st.Selector),
+			Direction: sc.expand(st.Direction),
+			DeltaX:    st.DeltaX,
+			DeltaY:    st.DeltaY,
+		})
+		b, _ := json.Marshal(res)
+		return string(b), "", err
+	case VerbHover:
+		intDrv, ok := r.drv.(browser.InteractionDriver)
+		if !ok {
+			return "", "", fmt.Errorf("browser driver does not support hover")
+		}
+		return "", "", intDrv.Hover(ctx, session, sc.expand(st.Selector))
+	case VerbInspectEl:
+		intDrv, ok := r.drv.(browser.InteractionDriver)
+		if !ok {
+			return "", "", fmt.Errorf("browser driver does not support inspect_el")
+		}
+		res, err := intDrv.InspectElement(ctx, session, sc.expand(st.Selector))
+		b, _ := json.Marshal(res)
+		return string(b), "", err
 	case VerbSnapshot:
 		return r.execSnapshot(ctx, session, st, sc)
 	case VerbAssertCount:

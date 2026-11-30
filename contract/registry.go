@@ -53,8 +53,14 @@ const (
 	Shot          OperationID = "shot"
 	Record        OperationID = "record"
 	Console       OperationID = "console"
+	Network       OperationID = "network"
 	Snapshot      OperationID = "snapshot"
 	Viewport      OperationID = "viewport"
+	Scroll        OperationID = "scroll"
+	Hover         OperationID = "hover"
+	InspectEl     OperationID = "inspect_el"
+	Tabs          OperationID = "tabs"
+	Diff          OperationID = "diff"
 	AssertVisible OperationID = "assert_visible"
 	AssertCount   OperationID = "assert_count"
 	AssertText    OperationID = "assert_text"
@@ -96,9 +102,15 @@ var operations = []Operation{
 	{Shot, "shot", "browser_shot", "browser_shot", "", PermissionConditionalWrite, TimeoutCapture, "browser.shot", ResultArtifact},
 	{Record, "record", "browser_record", "browser_record", "", PermissionConditionalWrite, TimeoutCapture, "browser.record", ResultArtifact},
 	{Console, "console", "browser_console", "browser_console", "console", PermissionConditionalDrive, TimeoutSettle, "browser.console", ResultCollection},
+	{Network, "network", "browser_network", "browser_network", "network", PermissionConditionalDrive, TimeoutSettle, "browser.network", ResultCollection},
 	{Snapshot, "snapshot", "browser_snapshot", "browser_snapshot", "snapshot", PermissionRead, TimeoutDefault, "browser.snapshot", ResultCollection},
-	{Viewport, "viewport", "", "", "viewport", PermissionDrive, TimeoutDefault, "browser.viewport", ResultNone},
-	{AssertVisible, "assert", "", "browser_wait", "assert_visible", PermissionRead, TimeoutDefault, "browser.assert_visible", ResultJSON},
+	{Viewport, "viewport", "browser_viewport", "browser_viewport", "viewport", PermissionDrive, TimeoutDefault, "browser.viewport", ResultNone},
+	{Scroll, "scroll", "browser_scroll", "browser_scroll", "scroll", PermissionDrive, TimeoutDefault, "browser.scroll", ResultJSON},
+	{Hover, "hover", "browser_hover", "browser_hover", "hover", PermissionDrive, TimeoutDefault, "browser.hover", ResultNone},
+	{InspectEl, "inspect-el", "browser_inspect_el", "browser_inspect_el", "inspect_el", PermissionRead, TimeoutDefault, "browser.inspect_el", ResultJSON},
+	{Tabs, "tabs", "", "browser_list", "", PermissionRead, TimeoutDefault, "browser.tabs", ResultCollection},
+	{Diff, "diff", "", "browser_snapshot", "", PermissionRead, TimeoutCapture, "browser.diff", ResultJSON},
+	{AssertVisible, "assert", "browser_assert", "browser_wait", "assert_visible", PermissionRead, TimeoutDefault, "browser.assert_visible", ResultJSON},
 	{AssertCount, "assert", "", "browser_eval", "assert_count", PermissionRead, TimeoutDefault, "browser.assert_count", ResultJSON},
 	{AssertText, "assert", "", "browser_text", "assert_text", PermissionRead, TimeoutDefault, "browser.assert_text", ResultJSON},
 	{AssertURL, "", "", "browser_eval", "assert_url", PermissionRead, TimeoutDefault, "browser.assert_url", ResultJSON},

@@ -6,10 +6,10 @@ func TestRegistryContractIsCompleteAndUnique(t *testing.T) {
 	if err := Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if len(All()) != 25 {
-		t.Fatalf("operation count = %d, want 25", len(All()))
+	if len(All()) != 31 {
+		t.Fatalf("operation count = %d, want 31", len(All()))
 	}
-	for _, id := range []OperationID{Navigate, Click, Select, Snapshot, Screenshot, Shot, Record, Console, ScriptRun} {
+	for _, id := range []OperationID{Navigate, Click, Select, Snapshot, Screenshot, Shot, Record, Console, Network, Viewport, Scroll, Hover, InspectEl, Tabs, Diff, ScriptRun} {
 		if _, ok := ByID(id); !ok {
 			t.Fatalf("missing operation %q", id)
 		}

@@ -42,9 +42,13 @@ const (
 	VerbEval          Verb = Verb(browsercontract.Eval)
 	VerbFetch         Verb = Verb(browsercontract.Fetch)
 	VerbConsole       Verb = Verb(browsercontract.Console)
+	VerbNetwork       Verb = Verb(browsercontract.Network)
 	VerbSnapshot      Verb = Verb(browsercontract.Snapshot)
 	VerbScreenshot    Verb = Verb(browsercontract.Screenshot)
 	VerbViewport      Verb = Verb(browsercontract.Viewport)
+	VerbScroll        Verb = Verb(browsercontract.Scroll)
+	VerbHover         Verb = Verb(browsercontract.Hover)
+	VerbInspectEl     Verb = Verb(browsercontract.InspectEl)
 	VerbAssertVisible Verb = Verb(browsercontract.AssertVisible)
 	VerbAssertCount   Verb = Verb(browsercontract.AssertCount)
 	VerbAssertText    Verb = Verb(browsercontract.AssertText)
@@ -76,8 +80,16 @@ func RequiresDrive(st Step) bool {
 		return true
 	}
 	operation, ok := browsercontract.ByScript(string(st.Verb))
-	return ok && operation.Permission == browsercontract.PermissionConditionalDrive && st.Console != nil &&
-		(st.Console.Navigate != "" || st.Console.Reload || st.Console.Eval != "")
+	if !ok || operation.Permission != browsercontract.PermissionConditionalDrive {
+		return false
+	}
+	if st.Console != nil && (st.Console.Navigate != "" || st.Console.Reload || st.Console.Eval != "") {
+		return true
+	}
+	if st.Network != nil && (st.Network.Navigate != "" || st.Network.Reload || st.Network.Eval != "") {
+		return true
+	}
+	return false
 }
 
 // RequiresHostWrite reports whether a screenshot selects a caller-controlled
@@ -163,8 +175,19 @@ type SnapshotArgs struct {
 	Filter          string   `json:"filter,omitempty"`
 	IncludeHidden   bool     `json:"include_hidden,omitempty"`
 	IncludeRect     bool     `json:"include_rect,omitempty"`
+	IncludeContent  bool     `json:"include_content,omitempty"`
 	WaitForSelector string   `json:"wait_for_selector,omitempty"`
 	Settle          Duration `json:"settle,omitempty"`
+}
+
+// NetworkArgs configures a network-capture step.
+type NetworkArgs struct {
+	Navigate     string   `json:"navigate,omitempty"`
+	Reload       bool     `json:"reload,omitempty"`
+	Eval         string   `json:"eval,omitempty"`
+	Window       Duration `json:"window,omitempty"`
+	FailOnStatus int      `json:"fail_on_status,omitempty"`
+	URLFilter    string   `json:"url_filter,omitempty"`
 }
 
 // Step is one instruction. Only the fields relevant to the Verb are used.
@@ -186,10 +209,19 @@ type Step struct {
 	Label          string          `json:"label,omitempty"`           // human/agent annotation
 	OnError        ErrorPolicy     `json:"on_error,omitempty"`
 	Console        *ConsoleArgs    `json:"console,omitempty"`
+	Network        *NetworkArgs    `json:"network,omitempty"`
 	Snapshot       *SnapshotArgs   `json:"snapshot,omitempty"`
 	Count          *CountAssertion `json:"count,omitempty"`
-	Width          int             `json:"width,omitempty"`  // viewport width (device px)
-	Height         int             `json:"height,omitempty"` // viewport height (device px)
+	Width          int             `json:"width,omitempty"`        // viewport width (device px)
+	Height         int             `json:"height,omitempty"`       // viewport height (device px)
+	Mobile         bool            `json:"mobile,omitempty"`       // viewport mobile emulation
+	DPR            float64         `json:"dpr,omitempty"`          // viewport device scale factor
+	Touch          bool            `json:"touch,omitempty"`        // viewport touch emulation
+	ColorScheme    string          `json:"color_scheme,omitempty"` // viewport prefers-color-scheme: light | dark
+	Reset          bool            `json:"reset,omitempty"`        // viewport reset
+	Direction      string          `json:"direction,omitempty"`    // scroll direction
+	DeltaX         int             `json:"delta_x,omitempty"`      // scroll horizontal px
+	DeltaY         int             `json:"delta_y,omitempty"`      // scroll vertical px
 }
 
 // Plan is a named, ordered sequence of steps against one open session.
@@ -312,8 +344,23 @@ func (s Step) validate() error {
 			return fmt.Errorf("requires key")
 		}
 	case VerbViewport:
-		if s.Width <= 0 || s.Height <= 0 {
-			return fmt.Errorf("requires positive width and height (device px)")
+		if s.Reset {
+			break
+		}
+		if s.ColorScheme != "" {
+			if _, err := browser.ValidateColorScheme(s.ColorScheme); err != nil {
+				return fmt.Errorf("invalid viewport step: %w", err)
+			}
+		}
+		if (s.Width > 0) != (s.Height > 0) {
+			return fmt.Errorf("requires both positive width and height")
+		}
+		if s.Width <= 0 && s.Height <= 0 && s.ColorScheme == "" {
+			return fmt.Errorf("requires positive width and height (device px), color_scheme, or reset")
+		}
+	case VerbHover:
+		if strings.TrimSpace(s.Selector) == "" {
+			return fmt.Errorf("requires selector")
 		}
 	case VerbEval:
 		if strings.TrimSpace(s.JS) == "" {

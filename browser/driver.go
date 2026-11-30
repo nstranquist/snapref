@@ -103,6 +103,33 @@ type ScreenshotCaptureDriver interface {
 	ScreenshotWithCapture(ctx context.Context, session, path string, captureBeyondViewport bool) (ScreenshotArtifact, error)
 }
 
+// EmulationDriver is the optional extension interface for full device/color
+// scheme emulation (width, height, mobile, dpr, touch, color_scheme) and reset.
+type EmulationDriver interface {
+	SetEmulation(ctx context.Context, session string, spec *DeviceEmulation) error
+}
+
+// NetworkDriver is the optional extension interface for CDP network capture.
+type NetworkDriver interface {
+	Network(ctx context.Context, session string, opts NetworkCaptureOptions) (*NetworkCaptureResult, error)
+}
+
+// InteractionDriver is the optional extension interface for typed scroll,
+// hover, modifier key chords, element inspection, and tab management.
+type InteractionDriver interface {
+	Scroll(ctx context.Context, session string, opts ScrollOptions) (*ScrollResult, error)
+	Hover(ctx context.Context, session, selector string) error
+	PressTarget(ctx context.Context, session, selector, keyCombo string) error
+	InspectElement(ctx context.Context, session, selector string) (*ElementInspection, error)
+	Tabs(ctx context.Context, session, action, targetID string) ([]TabInfo, error)
+}
+
+// ScreenshotOptionsDriver is the optional extension interface for one-shot
+// emulation and viewport-only captures.
+type ScreenshotOptionsDriver interface {
+	ScreenshotWithOptions(ctx context.Context, session, path string, captureBeyondViewport bool, oneShot *DeviceEmulation) (ScreenshotArtifact, error)
+}
+
 // remoteDriver wraps the remote primitives against an already-open, saved
 // session. It performs zero launching.
 type remoteDriver struct{}
@@ -122,8 +149,19 @@ func (remoteDriver) session(name string) (*Session, error) {
 	if !s.IsAlive() {
 		return nil, MissingSessionError(name, SessionOpenCommand, nil)
 	}
-	if err := TouchSession(name); err != nil {
-		return nil, fmt.Errorf("renew session %q idle lease: %w", name, err)
+	// Coalesce the pre-operation TouchSession when the session already has a
+	// fresh lease timestamp (<15s old) under a normal lease (>=30s). The
+	// post-operation TouchSession in withRemoteSessionResult always runs.
+	skipPreTouch := false
+	if s.IdleTimeout != "" && !s.LastActivityAt.IsZero() {
+		if d, parseErr := time.ParseDuration(s.IdleTimeout); parseErr == nil && d >= 30*time.Second && time.Since(s.LastActivityAt) < 15*time.Second {
+			skipPreTouch = true
+		}
+	}
+	if !skipPreTouch {
+		if err := TouchSession(name); err != nil {
+			return nil, fmt.Errorf("renew session %q idle lease: %w", name, err)
+		}
 	}
 	return s, nil
 }
@@ -326,5 +364,103 @@ func (d remoteDriver) ConsoleCapture(ctx context.Context, session string, opts C
 func (d remoteDriver) Snapshot(ctx context.Context, session string, opts SnapshotOptions) (*PageSnapshot, error) {
 	return withRemoteSessionResult(d, session, func(s *Session) (*PageSnapshot, error) {
 		return RemoteSnapshot(ctx, s, opts, driverTimeout(ctx))
+	})
+}
+
+func (d remoteDriver) SetEmulation(ctx context.Context, session string, spec *DeviceEmulation) error {
+	return withRemoteSession(d, session, func(s *Session) error {
+		return RemoteSetDeviceEmulation(ctx, s, spec, driverTimeout(ctx))
+	})
+}
+
+func (d remoteDriver) Network(ctx context.Context, session string, opts NetworkCaptureOptions) (*NetworkCaptureResult, error) {
+	return withRemoteSessionResult(d, session, func(s *Session) (*NetworkCaptureResult, error) {
+		if opts.Timeout <= 0 {
+			opts.Timeout = driverTimeout(ctx)
+		}
+		return RemoteNetworkCapture(ctx, s, opts)
+	})
+}
+
+func (d remoteDriver) Scroll(ctx context.Context, session string, opts ScrollOptions) (*ScrollResult, error) {
+	return withRemoteSessionResult(d, session, func(s *Session) (*ScrollResult, error) {
+		if opts.Selector != "" {
+			resolved, err := ResolveTarget(ctx, s, opts.Selector, driverTimeout(ctx))
+			if err != nil {
+				return nil, err
+			}
+			opts.Selector = resolved
+		}
+		if opts.Timeout <= 0 {
+			opts.Timeout = driverTimeout(ctx)
+		}
+		return RemoteScroll(ctx, s, opts)
+	})
+}
+
+func (d remoteDriver) Hover(ctx context.Context, session, selector string) error {
+	return withRemoteSession(d, session, func(s *Session) error {
+		resolved, err := ResolveTarget(ctx, s, selector, driverTimeout(ctx))
+		if err != nil {
+			return err
+		}
+		return RemoteHover(ctx, s, resolved, driverTimeout(ctx))
+	})
+}
+
+func (d remoteDriver) PressTarget(ctx context.Context, session, selector, keyCombo string) error {
+	return withRemoteSession(d, session, func(s *Session) error {
+		resolved := ""
+		if selector != "" {
+			var err error
+			resolved, err = ResolveTarget(ctx, s, selector, driverTimeout(ctx))
+			if err != nil {
+				return err
+			}
+		}
+		return RemotePressWithModifiers(ctx, s, resolved, keyCombo, driverTimeout(ctx))
+	})
+}
+
+func (d remoteDriver) InspectElement(ctx context.Context, session, selector string) (*ElementInspection, error) {
+	return withRemoteSessionResult(d, session, func(s *Session) (*ElementInspection, error) {
+		resolved := ""
+		if selector != "" {
+			var err error
+			resolved, err = ResolveTarget(ctx, s, selector, driverTimeout(ctx))
+			if err != nil {
+				return nil, err
+			}
+		}
+		return RemoteInspectElement(ctx, s, resolved, driverTimeout(ctx))
+	})
+}
+
+func (d remoteDriver) Tabs(ctx context.Context, session, action, targetID string) ([]TabInfo, error) {
+	return withRemoteSessionResult(d, session, func(s *Session) ([]TabInfo, error) {
+		return RemoteTabs(ctx, s, action, targetID, driverTimeout(ctx))
+	})
+}
+
+func (d remoteDriver) ScreenshotWithOptions(ctx context.Context, session, path string, captureBeyondViewport bool, oneShot *DeviceEmulation) (ScreenshotArtifact, error) {
+	return withRemoteSessionResult(d, session, func(s *Session) (ScreenshotArtifact, error) {
+		written, err := RemoteSaveScreenshotCurrentWithOptions(ctx, s, path, ScreenshotCurrentOptions{
+			CaptureBeyondViewport: captureBeyondViewport,
+			Timeout:               driverTimeout(ctx),
+			Emulation:             oneShot,
+		})
+		if err != nil {
+			return ScreenshotArtifact{}, err
+		}
+		f, err := os.Open(written)
+		if err != nil {
+			return ScreenshotArtifact{}, fmt.Errorf("open captured screenshot: %w", err)
+		}
+		defer f.Close()
+		cfg, format, err := image.DecodeConfig(f)
+		if err != nil || format != "png" {
+			return ScreenshotArtifact{}, fmt.Errorf("decode captured screenshot %s: format=%q err=%v", written, format, err)
+		}
+		return ScreenshotArtifact{Path: written, WidthPX: cfg.Width, HeightPX: cfg.Height}, nil
 	})
 }

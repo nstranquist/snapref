@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -71,6 +72,7 @@ func WatchIdleSession(ctx context.Context, opts IdleWatchOptions) (IdleExpiryRes
 	// 2026-11-17: watchers outlived a closed session by 19 to 60 s.
 	exited, stopExitWatch := watchProcessExit(opts.ExpectedPID)
 	defer stopExitWatch()
+	busyRetries := 0
 	for {
 		result, err := ExpireIdleSession(
 			opts.Name,
@@ -79,8 +81,20 @@ func WatchIdleSession(ctx context.Context, opts IdleWatchOptions) (IdleExpiryRes
 			opts.PurgeProfile,
 			time.Now().UTC(),
 		)
-		if err != nil || result.Done {
+		if err != nil {
+			if strings.Contains(err.Error(), "lifecycle is busy") && busyRetries < 4 {
+				busyRetries++
+				backoff := time.Duration(1<<uint(busyRetries-1)) * 200 * time.Millisecond
+				if sleepErr := sleepCtx(ctx, backoff); sleepErr != nil {
+					return IdleExpiryResult{}, sleepErr
+				}
+				continue
+			}
 			return result, err
+		}
+		busyRetries = 0
+		if result.Done {
+			return result, nil
 		}
 		timer := time.NewTimer(poll)
 		select {

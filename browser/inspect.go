@@ -238,15 +238,25 @@ func AppendEvent(event ObserverEvent) error {
 			event.Command.ReasonCode = "command_failure"
 		}
 	}
+	SanitizeObserverEvent(&event)
+	if store := activeTelemetryStore(); store != nil {
+		err := store.AppendEvent(event)
+		RecordTelemetryWriteOutcome(err)
+		return err
+	}
 	path, err := CommandEventLogPath()
 	if err != nil {
+		RecordTelemetryWriteOutcome(err)
 		return err
 	}
 	body, err := json.Marshal(event)
 	if err != nil {
+		RecordTelemetryWriteOutcome(err)
 		return err
 	}
-	return appendAndRotateJSONL(path, body, 0o600)
+	err = appendAndRotateJSONL(path, body, 0o600)
+	RecordTelemetryWriteOutcome(err)
+	return err
 }
 
 // ScriptRunsDir is the directory holding per-run browserscript manifests

@@ -1,12 +1,10 @@
 package browser
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"time"
 )
@@ -33,71 +31,62 @@ var SessionOpenCommand = "snapref open"
 // LastSessionClose reads. It runs only on a missing-session failure path.
 const sessionCloseScanBytes = 1 << 20
 
-// LastSessionClose returns the newest close of session in the live command
-// log, when that close is the session's newest lifecycle event. A later open
-// means the close does not explain why the session is gone, so ok is false;
-// it is also false when the log has no lifecycle event for the session.
+// LastSessionClose returns the newest close of session across the command log
+// (or durable TelemetryStore), including rotated archives when the live log has
+// rolled over. A later open means the close does not explain why the session is
+// gone, so ok is false.
 func LastSessionClose(session string) (SessionClose, bool) {
+	if store := activeTelemetryStore(); store != nil {
+		if c, ok, err := store.LastSessionClose(session); err == nil {
+			return c, ok
+		}
+	}
 	path, err := CommandEventLogPath()
 	if err != nil {
 		return SessionClose{}, false
 	}
-	f, err := os.Open(path)
-	if err != nil {
+	files := jsonlFamily(path)
+	if len(files) == 0 {
 		return SessionClose{}, false
 	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return SessionClose{}, false
-	}
-	start := info.Size() - sessionCloseScanBytes
-	if start < 0 {
-		start = 0
-	}
-	if _, err := f.Seek(start, io.SeekStart); err != nil {
-		return SessionClose{}, false
-	}
-	data, err := io.ReadAll(f)
-	if err != nil {
-		return SessionClose{}, false
-	}
-	if start > 0 {
-		// Drop the partial first line of a mid-file tail.
-		if i := bytes.IndexByte(data, '\n'); i >= 0 {
-			data = data[i+1:]
+	// Scan newest file first (live file is last in jsonlFamily), falling back
+	// through rotated archives until we find the latest lifecycle event for
+	// session. Bound total archive scan to at most 8 files so failure paths
+	// stay fast.
+	checked := 0
+	for i := len(files) - 1; i >= 0 && checked < 8; i-- {
+		checked++
+		var last *ObserverEvent
+		_ = forEachJSONLLine(files[i], func(line []byte) error {
+			if !bytes.Contains(line, []byte(`"session":`)) {
+				return nil
+			}
+			var ev ObserverEvent
+			if json.Unmarshal(line, &ev) != nil || ev.Session != session || ev.Command == nil {
+				return nil
+			}
+			switch ev.Command.Command {
+			case "open", "close", "watchdog.close":
+				copied := ev
+				last = &copied
+			}
+			return nil
+		})
+		if last != nil {
+			if last.Command.Command == "open" {
+				return SessionClose{}, false
+			}
+			c := SessionClose{At: last.Timestamp, Command: last.Command.Command}
+			if v, ok := last.Command.Data["idle_timeout"].(string); ok {
+				c.IdleTimeout = v
+			}
+			if v, ok := last.Command.Data["reason"].(string); ok {
+				c.Reason = v
+			}
+			return c, true
 		}
 	}
-
-	var last *ObserverEvent
-	scanner := bufio.NewScanner(bytes.NewReader(data))
-	scanner.Buffer(make([]byte, 0, 64*1024), 2*1024*1024)
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		// Cheap filter before a full decode: most lines are other sessions.
-		if !bytes.Contains(line, []byte(`"session":`)) {
-			continue
-		}
-		var ev ObserverEvent
-		if json.Unmarshal(line, &ev) != nil || ev.Session != session || ev.Command == nil {
-			continue
-		}
-		switch ev.Command.Command {
-		case "open", "close", "watchdog.close":
-			last = &ev
-		}
-	}
-	if last == nil || last.Command.Command == "open" {
-		return SessionClose{}, false
-	}
-	c := SessionClose{At: last.Timestamp, Command: last.Command.Command}
-	if v, ok := last.Command.Data["idle_timeout"].(string); ok {
-		c.IdleTimeout = v
-	}
-	if v, ok := last.Command.Data["reason"].(string); ok {
-		c.Reason = v
-	}
-	return c, true
+	return SessionClose{}, false
 }
 
 // SessionMissingError is a request for a session that is not open. It is the

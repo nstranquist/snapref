@@ -8,7 +8,11 @@ import (
 	"strings"
 )
 
-const nestedTargetPrefix = "snapref-locator:v1:"
+const (
+	nestedTargetPrefix = "snapref-locator:v1:"
+	textTargetPrefix   = "text="
+	xpathTargetPrefix  = "xpath="
+)
 
 // TargetLocator is the typed internal form of a selector. Context is empty for
 // the top-level document and contains ordered frame/shadow boundaries for a
@@ -71,6 +75,47 @@ func validateTargetLocator(locator TargetLocator) error {
 	return nil
 }
 
+// isSpecialTargetPrefix reports whether target uses a supported non-CSS
+// locator prefix (text= or xpath=).
+func isSpecialTargetPrefix(target string) bool {
+	return strings.HasPrefix(target, textTargetPrefix) || strings.HasPrefix(target, xpathTargetPrefix)
+}
+
+func textTargetExpression(needle string) string {
+	needleJSON, _ := json.Marshal(strings.TrimSpace(needle))
+	return fmt.Sprintf(`(() => {
+  const want = String(%s).toLowerCase();
+  if (!want) return null;
+  const norm = (s) => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const visible = (el) => {
+    const rects = el.getClientRects();
+    if (!rects || rects.length === 0) return false;
+    const st = getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none' && parseFloat(st.opacity || '1') > 0.01;
+  };
+  const labelOf = (el) => norm(el.getAttribute('aria-label') || el.innerText || el.textContent || el.value || '');
+  const interactive = Array.from(document.querySelectorAll('a,button,input,select,textarea,summary,label,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[onclick]'));
+  for (const el of interactive) { if (visible(el) && labelOf(el) === want) return el; }
+  for (const el of interactive) { if (visible(el) && labelOf(el).includes(want)) return el; }
+  let best = null;
+  let bestLen = Infinity;
+  for (const el of Array.from(document.querySelectorAll('body *'))) {
+    if (!visible(el)) continue;
+    const txt = labelOf(el);
+    if (txt && txt.includes(want) && txt.length < bestLen) {
+      best = el;
+      bestLen = txt.length;
+    }
+  }
+  return best;
+})()`, string(needleJSON))
+}
+
+func xpathTargetExpression(expr string) string {
+	exprJSON, _ := json.Marshal(strings.TrimSpace(expr))
+	return fmt.Sprintf(`document.evaluate(%s, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue`, string(exprJSON))
+}
+
 // targetElementExpression renders a safe JS expression returning the target
 // element. Every selector is JSON-quoted and every root kind is validated.
 func targetElementExpression(target string) (string, bool, error) {
@@ -78,10 +123,25 @@ func targetElementExpression(target string) (string, bool, error) {
 	if err != nil {
 		return "", nested, err
 	}
-	selectorJSON, _ := json.Marshal(locator.Selector)
 	if !nested {
+		if strings.HasPrefix(locator.Selector, textTargetPrefix) {
+			needle := strings.TrimSpace(strings.TrimPrefix(locator.Selector, textTargetPrefix))
+			if needle == "" {
+				return "", false, errors.New("browser target text= query is empty")
+			}
+			return textTargetExpression(needle), true, nil
+		}
+		if strings.HasPrefix(locator.Selector, xpathTargetPrefix) {
+			xp := strings.TrimSpace(strings.TrimPrefix(locator.Selector, xpathTargetPrefix))
+			if xp == "" {
+				return "", false, errors.New("browser target xpath= query is empty")
+			}
+			return xpathTargetExpression(xp), true, nil
+		}
+		selectorJSON, _ := json.Marshal(locator.Selector)
 		return "document.querySelector(" + string(selectorJSON) + ")", false, nil
 	}
+	selectorJSON, _ := json.Marshal(locator.Selector)
 	var expression strings.Builder
 	expression.WriteString("(() => { let root = document, node; ")
 	for _, hop := range locator.Context {

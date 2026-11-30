@@ -17,6 +17,7 @@ type ErrorClass string
 const (
 	ErrorClassUsage     ErrorClass = "usage"
 	ErrorClassPolicy    ErrorClass = "policy"
+	ErrorClassCapacity  ErrorClass = "capacity"
 	ErrorClassAssertion ErrorClass = "assertion"
 	ErrorClassSelector  ErrorClass = "selector"
 	ErrorClassTransport ErrorClass = "transport"
@@ -80,6 +81,20 @@ func ClassifyError(err error) ErrorClass {
 	if err == nil {
 		return ""
 	}
+	var actErr *ActionabilityError
+	if errors.As(err, &actErr) {
+		if actErr.Precondition == "cdp_eval" {
+			return ErrorClassTransport
+		}
+		return ErrorClassSelector
+	}
+	var actVal ActionabilityError
+	if errors.As(err, &actVal) {
+		if actVal.Precondition == "cdp_eval" {
+			return ErrorClassTransport
+		}
+		return ErrorClassSelector
+	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return ErrorClassTimeout
 	}
@@ -94,6 +109,10 @@ func ClassifyError(err error) ErrorClass {
 	var refErr *SnapshotRefError
 	if errors.As(err, &refErr) {
 		return ErrorClassSelector
+	}
+	var alreadyOpenErr *SessionAlreadyOpenError
+	if errors.As(err, &alreadyOpenErr) {
+		return ErrorClassUsage
 	}
 	// Console capture failures are typed, so their (page-supplied) text cannot
 	// be misread by the substring rules below: an eval that threw is the
@@ -125,10 +144,10 @@ func ClassifyError(err error) ErrorClass {
 		return ErrorClassPolicy
 	case containsAny(message, "assertion failed", "does not contain", "fail-on-error", "console captured"):
 		return ErrorClassAssertion
+	case containsAny(message, "precondition=", "selector", "snapshot ref", "no node", "not visible", "fingerprint"):
+		return ErrorClassSelector
 	case containsAny(message, "timeout", "deadline exceeded", "context canceled"):
 		return ErrorClassTimeout
-	case containsAny(message, "selector", "snapshot ref", "no node", "not visible", "precondition=", "fingerprint"):
-		return ErrorClassSelector
 	case containsAny(message, "websocket", "cdp", "connection refused", "transport", "no page target", "not reachable"):
 		return ErrorClassTransport
 	case containsAny(message, "usage:", "requires ", "invalid ", "unknown flag", "unknown tool", "malformed", "no such session", "is already running"):

@@ -5,6 +5,25 @@ Versioning plus the schema rules in `docs/VERSIONING.md`.
 
 ## Unreleased
 
+## 0.3.0 - 2026-11-30
+
+### Added
+
+- Pluggable `TelemetryStore` and `TelemetryRedactor` hooks plus writer-health counters (`TelemetryWriterHealth`), `AppendSnapshotEventRecord`, and `ErrorClassCapacity`.
+- Typed `RemoteNetworkCapture` (CDP `Network.*` with `--fail-on-status`), `RemoteScroll`, `RemoteHover`, `RemotePressWithModifiers` (modifier key chords + optional target), `RemoteInspectElement`, `RemoteTabs`, and `SnapshotOptions.IncludeContent`.
+- `text=` and `xpath=` target prefixes across `ResolveTarget` and `targetElementExpression`.
+- `OpenOptions.Reuse` and `OpenOptions.ColorScheme`, plus `ValidateColorScheme`.
+- Full MCP parity (`browser_viewport`, `browser_network`, `browser_scroll`, `browser_hover`, `browser_inspect_el`, `browser_assert`, `browser_screenshot` viewport/mobile/color-scheme options, configurable timeout defaulting to 90s) and `browserscript` viewport emulation (`mobile`, `dpr`, `touch`, `color_scheme`, `reset`) + `network`/`scroll`/`hover`/`inspect_el` steps.
+
+### Fixed
+
+- Cross-platform file locking and 4 MiB rotation threshold in `hotjsonl.go`, removing the post-rename truncation race.
+- Closed telemetry command allowlist and built-in URL userinfo/query/fragment redaction across `events.jsonl`, `snapshot-events.jsonl`, and `findings.jsonl`.
+- `LastSessionClose` scans rotated JSONL archives (and `TelemetryStore`) so idle-close provenance survives rotation.
+- Typed `ActionabilityError` classifies as `selector` (with exact precondition reason codes) instead of `timeout`, fast-fails unchanging `disabled`/`unoccluded` elements, and `SessionAlreadyOpenError` emits `session_already_open`.
+- Bound `context.AfterFunc` connection close on `rawEvalValue`, `rawEvalIntoTarget`, `rawNavigate`, and `rawApplyEmulation` so hung CDP reads abort on deadline.
+- `GC` verifies `ownsLaunchedProcess` on launched sessions and sweeps orphaned `.lifecycle.lock`, `snapshot-last`, `snapshot-refs`, `holder-capture`, and `recordings` artifacts; `closeLocked` and `removeSessionStateLocked` clean sidecar artifacts; `WatchIdleSession` retries transient lifecycle lock contention with exponential backoff; `remoteDriver` coalesces redundant pre-op `TouchSession` writes.
+
 ## 0.2.5 - 2026-11-28
 
 ### Added

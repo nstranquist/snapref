@@ -64,6 +64,20 @@ func (e DeviceEmulation) Validate() error {
 	return validColorScheme(e.ColorScheme)
 }
 
+// ValidateColorScheme normalizes and validates a prefers-color-scheme value
+// ("light" or "dark"). Empty string is rejected; callers with optional input
+// should check for empty first.
+func ValidateColorScheme(scheme string) (string, error) {
+	norm := strings.ToLower(strings.TrimSpace(scheme))
+	if norm == "" {
+		return "", fmt.Errorf("color scheme is required: use light or dark")
+	}
+	if err := validColorScheme(norm); err != nil {
+		return "", err
+	}
+	return norm, nil
+}
+
 // validColorScheme accepts "" (no override), light or dark.
 func validColorScheme(scheme string) error {
 	switch scheme {
@@ -294,7 +308,11 @@ func rawApplyEmulation(ctx context.Context, s *Session, e *DeviceEmulation, time
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	stopClose := context.AfterFunc(cctx, func() { _ = conn.Close() })
+	defer func() {
+		stopClose()
+		_ = conn.Close()
+	}()
 	return applyEmulationOnConn(cctx, conn, e)
 }
 

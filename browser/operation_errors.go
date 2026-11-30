@@ -27,11 +27,30 @@ func selectionError(err error) error {
 	return err
 }
 
+// SessionAlreadyOpenError marks an open attempt for a session name that is
+// already running.
+type SessionAlreadyOpenError struct {
+	Session string
+	PID     int
+	Port    int
+	Message string
+}
+
+func (e *SessionAlreadyOpenError) Error() string { return e.Message }
+
 // ErrorReason returns a bounded code; it never includes JavaScript, URLs,
 // selectors, stderr, or page-provided exception text.
 func ErrorReason(err error) string {
 	if err == nil {
 		return ""
+	}
+	var actErr *ActionabilityError
+	if errors.As(err, &actErr) {
+		return actionabilityReasonCode(actErr.Precondition)
+	}
+	var actVal ActionabilityError
+	if errors.As(err, &actVal) {
+		return actionabilityReasonCode(actVal.Precondition)
 	}
 	var eval *JavaScriptEvalError
 	if errors.As(err, &eval) {
@@ -48,11 +67,26 @@ func ErrorReason(err error) string {
 	if errors.As(err, &missing) {
 		return "session_not_open"
 	}
+	var alreadyOpen *SessionAlreadyOpenError
+	if errors.As(err, &alreadyOpen) {
+		return "session_already_open"
+	}
 	var runtime *RuntimeMissingError
 	if errors.As(err, &runtime) {
 		return "runtime_missing"
 	}
 	return ErrorClassReason(ClassifyError(err))
+}
+
+func actionabilityReasonCode(precondition string) string {
+	switch precondition {
+	case "selector_valid", "present", "visible", "enabled", "unoccluded", "stable", "in_view", "document_ready":
+		return "actionability_" + precondition
+	case "cdp_eval":
+		return "transport_failed"
+	default:
+		return "selector_failed"
+	}
 }
 
 func ErrorClassReason(class ErrorClass) string {
@@ -61,6 +95,8 @@ func ErrorClassReason(class ErrorClass) string {
 		return "invalid_input"
 	case ErrorClassPolicy:
 		return "policy_denied"
+	case ErrorClassCapacity:
+		return "capacity_unavailable"
 	case ErrorClassAssertion:
 		return "gate_not_satisfied"
 	case ErrorClassSelector:

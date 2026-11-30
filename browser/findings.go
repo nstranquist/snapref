@@ -106,20 +106,30 @@ func NormalizeFinding(rec *FindingRecord) error {
 	return nil
 }
 
-// AppendFinding validates and appends a finding to the ledger.
+// AppendFinding validates, sanitizes, and appends a finding to the ledger.
 func AppendFinding(rec FindingRecord) error {
 	if err := NormalizeFinding(&rec); err != nil {
 		return err
 	}
+	SanitizeFinding(&rec)
+	if store := activeTelemetryStore(); store != nil {
+		err := store.AppendFinding(rec)
+		RecordTelemetryWriteOutcome(err)
+		return err
+	}
 	path, err := FindingsLogPath()
 	if err != nil {
+		RecordTelemetryWriteOutcome(err)
 		return err
 	}
 	body, err := json.Marshal(rec)
 	if err != nil {
+		RecordTelemetryWriteOutcome(err)
 		return err
 	}
-	return appendAndRotateJSONL(path, body, 0o600)
+	err = appendAndRotateJSONL(path, body, 0o600)
+	RecordTelemetryWriteOutcome(err)
+	return err
 }
 
 // FindingsFilter narrows ReadFindings.
@@ -133,6 +143,9 @@ type FindingsFilter struct {
 // ReadFindings returns ledger records (oldest first) matching the filter. A
 // missing ledger is not an error — it returns an empty slice.
 func ReadFindings(filter FindingsFilter) ([]FindingRecord, error) {
+	if store := activeTelemetryStore(); store != nil {
+		return store.ReadFindings(filter)
+	}
 	path, err := FindingsLogPath()
 	if err != nil {
 		return nil, err

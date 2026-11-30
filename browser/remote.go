@@ -216,35 +216,8 @@ func NavigateOn(parent context.Context, taskCtx context.Context, url string, tim
 	})
 }
 
-// clickGrace bounds how long ClickOn tolerates a present-but-hidden target
-// before failing fast (covers a CSS-toggle/animation frame without blocking for
-// the whole timeout on something that will never become clickable).
-const clickGrace = 2 * time.Second
-
-// clickableProbe reads whether selector currently matches an element (present)
-// and whether that element is visible, in one cheap eval. Errors (e.g. a
-// navigation in flight) are non-fatal — the caller falls through to chromedp.
-func clickableProbe(ctx context.Context, selector string) (present, visible bool, err error) {
-	sel, _ := json.Marshal(selector)
-	js := fmt.Sprintf(`(() => {
-  const el = document.querySelector(%s);
-  if (!el) return 0;
-  const st = getComputedStyle(el);
-  const vis = el.getClientRects().length > 0 && st.visibility !== 'hidden' && st.display !== 'none' && parseFloat(st.opacity || '1') > 0.01;
-  return vis ? 2 : 1;
-})()`, sel)
-	var code int
-	if e := chromedp.Run(ctx, chromedp.Evaluate(js, &code)); e != nil {
-		return false, false, e
-	}
-	return code >= 1, code == 2, nil
-}
-
-// ClickOn clicks a CSS selector in an existing tab context. WaitVisible would
-// otherwise block for the full timeout on a present-but-hidden target (e.g. a
-// control hidden at the current viewport); we fast-fail that case with an
-// actionable message while still waiting the full timeout for an element that
-// simply hasn't been inserted yet.
+// ClickOn clicks a CSS selector in an existing tab context after waiting for
+// actionability (present, visible, in-view, enabled, stable, and unoccluded).
 func ClickOn(parent context.Context, taskCtx context.Context, selector string, timeout time.Duration) error {
 	query, queryOption, err := targetQuery(selector)
 	if err != nil {
@@ -264,7 +237,7 @@ func targetQuery(target string) (string, chromedp.QueryOption, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	if !nested {
+	if !nested && !isSpecialTargetPrefix(locator.Selector) {
 		return locator.Selector, chromedp.ByQuery, nil
 	}
 	expression, _, err := targetElementExpression(target)

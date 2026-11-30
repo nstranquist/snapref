@@ -13,6 +13,12 @@ import (
 const actionabilityPollInterval = 100 * time.Millisecond
 const actionabilityOuterGrace = 500 * time.Millisecond
 
+// staticPreconditionMaxPolls bounds how long waitForActionable retries a
+// static, unchanging disabled or occluded precondition (15 * 100ms = ~1.5s)
+// before failing fast with a typed ActionabilityError instead of burning the
+// full 60s command timeout.
+const staticPreconditionMaxPolls = 15
+
 type actionabilityResult struct {
 	OK           bool    `json:"ok"`
 	Precondition string  `json:"precondition"`
@@ -24,7 +30,10 @@ type actionabilityResult struct {
 	H            float64 `json:"h,omitempty"`
 }
 
-type actionabilityFailure struct {
+// ActionabilityError is a typed selector/precondition failure returned when a
+// target fails actionability checks (missing, hidden, disabled, occluded, or
+// invalid selector). It classifies as ErrorClassSelector rather than timeout.
+type ActionabilityError struct {
 	Action       string
 	Selector     string
 	Precondition string
@@ -32,7 +41,9 @@ type actionabilityFailure struct {
 	Timeout      time.Duration
 }
 
-func (e actionabilityFailure) Error() string {
+type actionabilityFailure = ActionabilityError
+
+func (e ActionabilityError) Error() string {
 	target := "focused element"
 	if e.Selector != "" {
 		target = fmt.Sprintf("%q", e.Selector)
@@ -60,7 +71,7 @@ func waitForActionable(ctx context.Context, action, selector string, timeout tim
 		timeout = 60 * time.Second
 	}
 	if err := installActionabilityProbe(ctx); err != nil {
-		return actionabilityFailure{
+		return &ActionabilityError{
 			Action:       action,
 			Selector:     selector,
 			Precondition: "cdp_eval",
@@ -69,25 +80,47 @@ func waitForActionable(ctx context.Context, action, selector string, timeout tim
 	}
 	deadline := time.Now().Add(timeout)
 	last := actionabilityResult{Precondition: "ready", Reason: "not checked yet"}
+	staticKey := ""
+	staticCount := 0
 	for {
 		res, err := probeActionability(ctx, js)
 		if err != nil {
 			last = actionabilityResult{Precondition: "cdp_eval", Reason: err.Error()}
+			staticKey, staticCount = "", 0
 		} else if res.OK {
 			return nil
 		} else {
 			last = res
 			if res.Precondition == "selector_valid" {
-				return actionabilityFailure{
+				return &ActionabilityError{
 					Action:       action,
 					Selector:     selector,
 					Precondition: res.Precondition,
 					Reason:       res.Reason,
 				}
 			}
+			if res.Precondition == "enabled" || res.Precondition == "unoccluded" {
+				key := fmt.Sprintf("%s|%s|%.1f|%.1f|%.1f|%.1f", res.Precondition, res.Reason, res.X, res.Y, res.W, res.H)
+				if key == staticKey {
+					staticCount++
+				} else {
+					staticKey = key
+					staticCount = 1
+				}
+				if staticCount >= staticPreconditionMaxPolls {
+					return &ActionabilityError{
+						Action:       action,
+						Selector:     selector,
+						Precondition: res.Precondition,
+						Reason:       res.Reason + " (unchanged across polls; fast-failed)",
+					}
+				}
+			} else {
+				staticKey, staticCount = "", 0
+			}
 		}
 		if time.Now().After(deadline) {
-			return actionabilityFailure{
+			return &ActionabilityError{
 				Action:       action,
 				Selector:     selector,
 				Precondition: fallbackPrecondition(last.Precondition),

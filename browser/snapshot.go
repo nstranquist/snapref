@@ -83,23 +83,36 @@ type Rect struct {
 	H float64 `json:"h"`
 }
 
+// SnapshotContentItem captures a non-interactive semantic content landmark
+// (heading, alert, status banner, or main paragraph) when IncludeContent is
+// enabled, reducing the need to fall back to eval for page reading.
+type SnapshotContentItem struct {
+	Kind     string `json:"kind"` // heading | alert | status | text
+	Tag      string `json:"tag"`
+	Level    int    `json:"level,omitempty"`
+	Text     string `json:"text"`
+	Selector string `json:"selector,omitempty"`
+	Rect     *Rect  `json:"rect,omitempty"`
+}
+
 // PageSnapshot is the full interactive inventory of a page at one instant.
 type PageSnapshot struct {
-	URL               string            `json:"url"`
-	Title             string            `json:"title"`
-	Revision          string            `json:"revision"`  // binds executable refs to this inventory
-	Matched           int               `json:"matched"`   // interactive elements that passed the filters
-	Returned          int               `json:"returned"`  // elements actually in Elements (after the Max cap)
-	Truncated         bool              `json:"truncated"` // Matched > Returned
-	Counts            map[string]int    `json:"counts"`    // role -> count, over Elements
-	Elements          []SnapshotElement `json:"elements"`
-	ShadowRoots       int               `json:"shadow_roots,omitempty"`
-	Frames            int               `json:"frames,omitempty"`
-	CrossOriginFrames int               `json:"cross_origin_frames,omitempty"`
-	Attempts          int               `json:"attempts"`          // DOM inventories sampled before returning
-	ReadyBy           string            `json:"ready_by"`          // immediate | non_empty | stable | deadline
-	ReadinessWaitMS   int64             `json:"readiness_wait_ms"` // time spent waiting after the first sample
-	DurationMS        int64             `json:"duration_ms"`
+	URL               string                `json:"url"`
+	Title             string                `json:"title"`
+	Revision          string                `json:"revision"`  // binds executable refs to this inventory
+	Matched           int                   `json:"matched"`   // interactive elements that passed the filters
+	Returned          int                   `json:"returned"`  // elements actually in Elements (after the Max cap)
+	Truncated         bool                  `json:"truncated"` // Matched > Returned
+	Counts            map[string]int        `json:"counts"`    // role -> count, over Elements
+	Elements          []SnapshotElement     `json:"elements"`
+	Content           []SnapshotContentItem `json:"content,omitempty"`
+	ShadowRoots       int                   `json:"shadow_roots,omitempty"`
+	Frames            int                   `json:"frames,omitempty"`
+	CrossOriginFrames int                   `json:"cross_origin_frames,omitempty"`
+	Attempts          int                   `json:"attempts"`          // DOM inventories sampled before returning
+	ReadyBy           string                `json:"ready_by"`          // immediate | non_empty | stable | deadline
+	ReadinessWaitMS   int64                 `json:"readiness_wait_ms"` // time spent waiting after the first sample
+	DurationMS        int64                 `json:"duration_ms"`
 }
 
 // SnapshotOptions tunes a single Snapshot call. The zero value is a sensible
@@ -111,6 +124,7 @@ type SnapshotOptions struct {
 	Filter          string        // when non-empty, keep only elements whose name contains this (case-insensitive)
 	IncludeHidden   bool          // include non-visible elements (default: visible only)
 	IncludeRect     bool          // attach viewport-relative bounds to each element
+	IncludeContent  bool          // also collect headings, alerts, status banners, and main paragraphs
 	WaitForSelector string        // when non-empty, wait for this top-level selector to become visible first
 	Settle          time.Duration // when >0, require two equal non-empty inventories within this budget
 }
@@ -499,6 +513,12 @@ func RemoteSnapshot(ctx context.Context, s *Session, opts SnapshotOptions, timeo
 		}
 	}
 
+	if opts.IncludeContent {
+		var items []SnapshotContentItem
+		if contentErr := RemoteEval(ctx, s, "", snapshotContentJSExpr(opts.IncludeRect), &items, timeout); contentErr == nil && len(items) > 0 {
+			snap.Content = items
+		}
+	}
 	snap.Attempts = attempts
 	snap.ReadyBy = readyBy
 	snap.ReadinessWaitMS = time.Since(firstSampleAt).Milliseconds()
@@ -508,6 +528,45 @@ func RemoteSnapshot(ctx context.Context, s *Session, opts SnapshotOptions, timeo
 	}
 	_ = AppendSnapshotEvent(s.Name, snap)
 	return snap, nil
+}
+
+func snapshotContentJSExpr(includeRect bool) string {
+	return fmt.Sprintf(`(() => {
+  const INCLUDE_RECT = %s;
+  const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
+  const visible = (el) => {
+    const rects = el.getClientRects();
+    if (!rects || rects.length === 0) return false;
+    const st = getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none' && parseFloat(st.opacity || '1') > 0.01;
+  };
+  const out = [];
+  const seen = new Set();
+  const sels = 'h1,h2,h3,h4,h5,h6,[role=alert],[role=status],[aria-live],main p,article p';
+  for (const el of Array.from(document.querySelectorAll(sels))) {
+    if (out.length >= 80) break;
+    if (!visible(el)) continue;
+    const txt = norm(el.innerText || el.textContent || '').slice(0, 240);
+    if (!txt || seen.has(txt)) continue;
+    seen.add(txt);
+    const tag = el.tagName.toLowerCase();
+    const role = (el.getAttribute('role') || '').toLowerCase();
+    let kind = 'text';
+    let level = 0;
+    if (/^h[1-6]$/.test(tag)) { kind = 'heading'; level = parseInt(tag[1], 10); }
+    else if (role === 'alert') { kind = 'alert'; }
+    else if (role === 'status' || el.hasAttribute('aria-live')) { kind = 'status'; }
+    const item = {kind, tag, text: txt};
+    if (level) item.level = level;
+    if (el.id) item.selector = '#' + el.id;
+    if (INCLUDE_RECT) {
+      const r = el.getBoundingClientRect();
+      item.rect = {x: Math.round(r.x*10)/10, y: Math.round(r.y*10)/10, w: Math.round(r.width*10)/10, h: Math.round(r.height*10)/10};
+    }
+    out.push(item);
+  }
+  return out;
+})()`, boolToJS(includeRect))
 }
 
 func snapshotElementFingerprint(element SnapshotElement) string {
@@ -545,6 +604,7 @@ type SnapshotEvent struct {
 	Timestamp     time.Time `json:"ts"`
 	Session       string    `json:"session"`
 	URL           string    `json:"url"`
+	OK            bool      `json:"ok"`
 	Matched       int       `json:"matched"`
 	Returned      int       `json:"returned"`
 	Truncated     bool      `json:"truncated"`
@@ -569,16 +629,13 @@ func AppendSnapshotEvent(session string, snap *PageSnapshot) error {
 	if snap == nil {
 		return nil
 	}
-	path, err := SnapshotEventLogPath()
-	if err != nil {
-		return err
-	}
-	body, err := json.Marshal(SnapshotEvent{
+	ev := SnapshotEvent{
 		SchemaVersion: BrowserTelemetrySchemaVersion,
 		BuildVersion:  BrowserBuildVersion(),
 		Timestamp:     time.Now().UTC(),
 		Session:       session,
 		URL:           snap.URL,
+		OK:            true,
 		Matched:       snap.Matched,
 		Returned:      snap.Returned,
 		Truncated:     snap.Truncated,
@@ -586,9 +643,39 @@ func AppendSnapshotEvent(session string, snap *PageSnapshot) error {
 		Revision:      snap.Revision,
 		Attempts:      snap.Attempts,
 		ReadyBy:       snap.ReadyBy,
-	})
-	if err != nil {
+	}
+	return AppendSnapshotEventRecord(ev)
+}
+
+// AppendSnapshotEventRecord sanitizes and persists an explicit SnapshotEvent
+// (used both locally and when forwarding remote guest snapshot telemetry).
+func AppendSnapshotEventRecord(ev SnapshotEvent) error {
+	if ev.SchemaVersion == 0 {
+		ev.SchemaVersion = BrowserTelemetrySchemaVersion
+	}
+	if ev.BuildVersion == "" {
+		ev.BuildVersion = BrowserBuildVersion()
+	}
+	if ev.Timestamp.IsZero() {
+		ev.Timestamp = time.Now().UTC()
+	}
+	SanitizeSnapshotEvent(&ev)
+	if store := activeTelemetryStore(); store != nil {
+		err := store.AppendSnapshotEvent(ev)
+		RecordTelemetryWriteOutcome(err)
 		return err
 	}
-	return appendAndRotateJSONL(path, body, 0o600)
+	path, err := SnapshotEventLogPath()
+	if err != nil {
+		RecordTelemetryWriteOutcome(err)
+		return err
+	}
+	body, err := json.Marshal(ev)
+	if err != nil {
+		RecordTelemetryWriteOutcome(err)
+		return err
+	}
+	err = appendAndRotateJSONL(path, body, 0o600)
+	RecordTelemetryWriteOutcome(err)
+	return err
 }

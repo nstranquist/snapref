@@ -147,7 +147,8 @@ func SetSessionKeepAlive(name string) (*Session, error) {
 
 // TouchSession renews a configured idle lease. Sessions without an idle policy
 // are left untouched so standalone SnapRef callers retain their existing
-// persistent-session semantics.
+// TouchSession refreshes a session's last-activity timestamp while holding the
+// lifecycle lock.
 func TouchSession(name string) error {
 	unlock, err := acquireSessionLifecycleLock(name, 5*time.Second)
 	if err != nil {
@@ -234,12 +235,28 @@ func ExpireIdleSession(name string, expectedPID int, idleTimeout time.Duration, 
 	return IdleExpiryResult{Done: true, Closed: true, Reason: IdleExpiryLeaseExpired}, nil
 }
 
+func removeSessionArtifacts(name string) error {
+	if err := RemoveSnapshotRefs(name); err != nil {
+		return fmt.Errorf("remove snapshot refs: %w", err)
+	}
+	root, err := SessionRoot()
+	if err != nil {
+		return nil
+	}
+	// Best-effort cleanup of per-session sidecar artifacts (snapshot-last,
+	// holder-capture, recordings) that otherwise accumulate indefinitely.
+	_ = os.Remove(filepath.Join(root, "snapshot-last", name+".json"))
+	_ = os.RemoveAll(filepath.Join(root, "holder-capture", name))
+	_ = os.RemoveAll(filepath.Join(root, "recordings", name))
+	return nil
+}
+
 func removeSessionStateLocked(s *Session, purgeProfile bool) error {
 	if err := RemoveSession(s.Name); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := RemoveSnapshotRefs(s.Name); err != nil {
-		return fmt.Errorf("remove snapshot refs: %w", err)
+	if err := removeSessionArtifacts(s.Name); err != nil {
+		return err
 	}
 	if purgeProfile {
 		profileDir, err := ProfileDirFor(s.Name)

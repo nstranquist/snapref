@@ -81,7 +81,8 @@ type BrowserStats struct {
 	FailuresByClass      map[ErrorClass]int `json:"failures_by_class,omitempty"`
 	UnclassifiedFailures int                `json:"unclassified_failures,omitempty"`
 	AssertionFailures    int                `json:"assertion_failures"`
-	ErrorRatePct         float64            `json:"error_rate_pct"` // (NonOK - AssertionFailures) / TotalEvents
+	CapacityRefusals     int                `json:"capacity_refusals,omitempty"`
+	ErrorRatePct         float64            `json:"error_rate_pct"` // (NonOK - AssertionFailures - CapacityRefusals) / TotalEvents
 	Verbs                []VerbStat         `json:"verbs"`
 	Snapshots            SnapshotStats      `json:"snapshots"`
 	Adoption             AdoptionStats      `json:"adoption"`
@@ -145,28 +146,19 @@ func ReadStats(opts StatsOptions) (*BrowserStats, error) {
 	verbNonOK := map[string]int{}
 	sessions := map[string]bool{}
 
-	// events.jsonl — the mechanical trace.
-	path, err := CommandEventLogPath()
-	if err != nil {
-		return nil, fmt.Errorf("command event stats: %w", err)
-	}
-	if err := forEachJSONLFamilyLine(path, func(line []byte) error {
-		var ev ObserverEvent
-		if json.Unmarshal(line, &ev) != nil {
-			return nil
-		}
+	processEvent := func(ev ObserverEvent) {
 		if !cutoff.IsZero() && !ev.Timestamp.IsZero() && ev.Timestamp.Before(cutoff) {
-			return nil
+			return
 		}
 		if opts.Session != "" && ev.Session != opts.Session {
-			return nil
+			return
 		}
 		if ev.Command == nil || ev.Command.Command == "" {
-			return nil
+			return
 		}
 		if isSyntheticFixtureEvent(ev) {
 			st.ExcludedSynthetic++
-			return nil
+			return
 		}
 		if ev.Command.Cohort == StatelessTelemetryCohort {
 			st.Stateless.TotalEvents++
@@ -178,7 +170,7 @@ func ReadStats(opts StatsOptions) (*BrowserStats, error) {
 				st.Stateless.FailuresByClass[ev.Command.ErrorClass]++
 			}
 			st.Stateless.ErrorRatePct = round1(float64(st.Stateless.NonOK) / float64(st.Stateless.TotalEvents) * 100)
-			return nil
+			return
 		}
 		st.TotalEvents++
 		if ev.Session != "" {
@@ -187,23 +179,56 @@ func ReadStats(opts StatsOptions) (*BrowserStats, error) {
 		verb := ev.Command.Command
 		verbCounts[verb]++
 		if !ev.Command.OK {
-			verbNonOK[verb]++
+			isCapacity := ev.Command.ErrorClass == ErrorClassCapacity ||
+				ev.Command.ReasonCode == "host_admission_denied" ||
+				ev.Command.ReasonCode == "capacity_unavailable"
+			if !isCapacity {
+				verbNonOK[verb]++
+			}
 			st.NonOK++
-			if ev.Command.ErrorClass == "" {
+			class := ev.Command.ErrorClass
+			if isCapacity {
+				class = ErrorClassCapacity
+				st.CapacityRefusals++
+			}
+			if class == "" {
 				st.UnclassifiedFailures++
 			} else {
 				if st.FailuresByClass == nil {
 					st.FailuresByClass = map[ErrorClass]int{}
 				}
-				st.FailuresByClass[ev.Command.ErrorClass]++
+				st.FailuresByClass[class]++
 			}
-			if ev.Command.ErrorClass == ErrorClassAssertion {
+			if class == ErrorClassAssertion {
 				st.AssertionFailures++
 			}
 		}
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("command event stats: %w", err)
+	}
+
+	if store := activeTelemetryStore(); store != nil {
+		events, err := store.ReadEvents(cutoff, opts.Session)
+		if err != nil {
+			return nil, fmt.Errorf("command event stats: %w", err)
+		}
+		for _, ev := range events {
+			processEvent(ev)
+		}
+	} else {
+		// events.jsonl — the mechanical trace.
+		path, err := CommandEventLogPath()
+		if err != nil {
+			return nil, fmt.Errorf("command event stats: %w", err)
+		}
+		if err := forEachJSONLFamilyLine(path, func(line []byte) error {
+			var ev ObserverEvent
+			if json.Unmarshal(line, &ev) != nil {
+				return nil
+			}
+			processEvent(ev)
+			return nil
+		}); err != nil {
+			return nil, fmt.Errorf("command event stats: %w", err)
+		}
 	}
 
 	for verb, n := range verbCounts {
@@ -221,12 +246,17 @@ func ReadStats(opts StatsOptions) (*BrowserStats, error) {
 	sort.Strings(st.SessionNames)
 	st.Sessions = len(st.SessionNames)
 	if st.TotalEvents > 0 {
-		st.ErrorRatePct = round1(float64(st.NonOK-st.AssertionFailures) / float64(st.TotalEvents) * 100)
+		toolErrors := st.NonOK - st.AssertionFailures - st.CapacityRefusals
+		if toolErrors < 0 {
+			toolErrors = 0
+		}
+		st.ErrorRatePct = round1(float64(toolErrors) / float64(st.TotalEvents) * 100)
 	}
 
 	st.Adoption = computeAdoption(verbCounts)
 
 	// snapshot-events.jsonl — discovery sink.
+	var err error
 	st.Snapshots, err = readSnapshotStats(cutoff, opts.Session)
 	if err != nil {
 		return nil, fmt.Errorf("snapshot stats: %w", err)
@@ -301,7 +331,7 @@ func isSyntheticFixtureEvent(ev ObserverEvent) bool {
 
 func isClosedErrorClass(class ErrorClass) bool {
 	switch class {
-	case ErrorClassUsage, ErrorClassPolicy, ErrorClassAssertion, ErrorClassSelector,
+	case ErrorClassUsage, ErrorClassPolicy, ErrorClassCapacity, ErrorClassAssertion, ErrorClassSelector,
 		ErrorClassTransport, ErrorClassTimeout, ErrorClassProduct, ErrorClassInternal:
 		return true
 	default:
@@ -335,11 +365,36 @@ func computeAdoption(counts map[string]int) AdoptionStats {
 
 func readSnapshotStats(cutoff time.Time, session string) (SnapshotStats, error) {
 	out := SnapshotStats{}
+	var sumMatched, sumDur float64
+	if store := activeTelemetryStore(); store != nil {
+		events, err := store.ReadSnapshotEvents(cutoff, session)
+		if err != nil {
+			return out, err
+		}
+		for _, ev := range events {
+			if !cutoff.IsZero() && !ev.Timestamp.IsZero() && ev.Timestamp.Before(cutoff) {
+				continue
+			}
+			if session != "" && ev.Session != session {
+				continue
+			}
+			out.Count++
+			if ev.Truncated {
+				out.Truncated++
+			}
+			sumMatched += float64(ev.Matched)
+			sumDur += float64(ev.DurationMS)
+		}
+		if out.Count > 0 {
+			out.AvgMatched = round1(sumMatched / float64(out.Count))
+			out.AvgDurationMS = round1(sumDur / float64(out.Count))
+		}
+		return out, nil
+	}
 	path, err := SnapshotEventLogPath()
 	if err != nil {
 		return out, err
 	}
-	var sumMatched, sumDur float64
 	err = forEachJSONLFamilyLine(path, func(line []byte) error {
 		var ev SnapshotEvent
 		if json.Unmarshal(line, &ev) != nil {

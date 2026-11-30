@@ -40,8 +40,9 @@ type Options struct {
 	// When multiple policies are set, a URL must satisfy ALL of them. These
 	// constrain URL-bearing requests, not redirects, page scripts or network I/O.
 	ExactOrigins []string
-	Audit        io.Writer // optional best-effort audit; failures emit a diagnostic
-	Diagnostics  io.Writer // audit failure diagnostics; defaults to stderr
+	Audit        io.Writer     // optional best-effort audit; failures emit a diagnostic
+	Diagnostics  io.Writer     // audit failure diagnostics; defaults to stderr
+	Timeout      time.Duration // default per-call timeout (0 = 90s); callers may also pass a bounded timeout arg
 	Now          func() time.Time
 }
 
@@ -214,8 +215,14 @@ func (s *server) tools() []map[string]any {
 		},
 		{
 			"name":        "browser_screenshot",
-			"description": "Capture the session's current page to a unique managed temp file and return its path (read-only; never inline bytes). A caller-selected path requires SNAPREF_MCP_ALLOW_HOST_WRITE=1 / --allow-host-write.",
-			"inputSchema": sessionSchema(map[string]any{"path": map[string]any{"type": "string", "description": "Optional caller-selected output path; disabled unless host-write authority is explicitly enabled"}}),
+			"description": "Capture the session's current page to a unique managed temp file and return its path (read-only; never inline bytes). Supports viewport_only and one-shot viewport/mobile/color_scheme. A caller-selected path requires SNAPREF_MCP_ALLOW_HOST_WRITE=1 / --allow-host-write.",
+			"inputSchema": sessionSchema(map[string]any{
+				"path":          map[string]any{"type": "string", "description": "Optional caller-selected output path; disabled unless host-write authority is explicitly enabled"},
+				"viewport_only": map[string]any{"type": "boolean", "description": "Capture only the current viewport (default false = full page)"},
+				"viewport":      map[string]any{"type": "string", "description": "Optional one-shot WxH viewport for this capture"},
+				"mobile":        map[string]any{"type": "boolean", "description": "Optional one-shot mobile emulation for this capture"},
+				"color_scheme":  map[string]any{"type": "string", "enum": []string{"light", "dark"}, "description": "Optional one-shot prefers-color-scheme"},
+			}),
 		},
 		{
 			"name":        "browser_shot",
@@ -286,6 +293,7 @@ func (s *server) tools() []map[string]any {
 				"filter":            map[string]any{"type": "string", "description": "Keep only elements whose accessible name contains this (case-insensitive)"},
 				"include_hidden":    map[string]any{"type": "boolean", "description": "Include non-visible elements (default: visible only)"},
 				"include_rect":      map[string]any{"type": "boolean", "description": "Attach viewport-relative bounds {x,y,w,h} to each element"},
+				"include_content":   map[string]any{"type": "boolean", "description": "Also collect headings, alerts, status banners, and main paragraphs"},
 				"wait_for_selector": map[string]any{"type": "string", "description": "Wait for this top-level CSS selector to become visible before inventory"},
 				"settle":            map[string]any{"type": "string", "description": "Require two equal non-empty inventories within this duration (for example 1s)"},
 			}),
@@ -323,6 +331,59 @@ func (s *server) tools() []map[string]any {
 				"kind":        map[string]any{"type": "string", "enum": browser.ConsoleKinds, "description": "all | js (console+exception only, drops network/resource Log noise) | log (Log-domain only) | csp (typed Content-Security-Policy violations from the Audits domain, report-only included)"},
 				"failOnError": map[string]any{"type": "boolean", "description": "Return an error result if any error-level entry is captured (assert no console errors)"},
 			}),
+		},
+		{
+			"name":        "browser_viewport",
+			"description": "Set or reset persistent session viewport size, mobile/DPR/touch emulation, and prefers-color-scheme" + driveNote + ".",
+			"inputSchema": sessionSchema(map[string]any{
+				"width":        map[string]any{"type": "number", "description": "Viewport width in CSS px"},
+				"height":       map[string]any{"type": "number", "description": "Viewport height in CSS px"},
+				"mobile":       map[string]any{"type": "boolean", "description": "Enable mobile meta-viewport + DPR 2 + touch"},
+				"dpr":          map[string]any{"type": "number", "description": "Device scale factor"},
+				"touch":        map[string]any{"type": "boolean", "description": "Enable touch events"},
+				"color_scheme": map[string]any{"type": "string", "enum": []string{"light", "dark"}, "description": "prefers-color-scheme emulation"},
+				"reset":        map[string]any{"type": "boolean", "description": "Clear persisted viewport/color-scheme emulation"},
+			}),
+		},
+		{
+			"name":        "browser_network",
+			"description": "Capture HTTP/XHR/Fetch network requests via CDP without injecting JS" + driveNote + ".",
+			"inputSchema": sessionSchema(map[string]any{
+				"navigate":       map[string]any{"type": "string", "description": "Navigate to URL first"},
+				"reload":         map[string]any{"type": "boolean", "description": "Reload current page first"},
+				"eval":           map[string]any{"type": "string", "description": "Run JS interaction while capturing"},
+				"duration":       map[string]any{"type": "string", "description": "Capture settle window (default 1.5s)"},
+				"fail_on_status": map[string]any{"type": "number", "description": "Fail when any request fails or returns status >= N (e.g. 400)"},
+				"url_filter":     map[string]any{"type": "string", "description": "Case-insensitive URL substring filter"},
+			}),
+		},
+		{
+			"name":        "browser_scroll",
+			"description": "Scroll the page or a target element without ad-hoc eval" + driveNote + ".",
+			"inputSchema": sessionSchema(mergeSchema(targetSchema(), map[string]any{
+				"direction": map[string]any{"type": "string", "enum": []string{"up", "down", "left", "right", "top", "bottom"}},
+				"delta_x":   map[string]any{"type": "number"},
+				"delta_y":   map[string]any{"type": "number"},
+			})),
+		},
+		{
+			"name":        "browser_hover",
+			"description": "Move the pointer over an element by CSS selector, text=, xpath=, or snapshot ref" + driveNote + ".",
+			"inputSchema": sessionSchema(targetSchema()),
+		},
+		{
+			"name":        "browser_inspect_el",
+			"description": "Read-only structured inspection of an element's rect, computed styles, attributes, visibility, and overflow (defaults to documentElement).",
+			"inputSchema": sessionSchema(targetSchema()),
+		},
+		{
+			"name":        "browser_assert",
+			"description": "Read-only typed assertion on element visibility, text substring, or exact match count.",
+			"inputSchema": sessionSchema(mergeSchema(targetSchema(), map[string]any{
+				"visible": map[string]any{"type": "boolean"},
+				"text":    map[string]any{"type": "string"},
+				"count":   map[string]any{"type": "number"},
+			})),
 		},
 	}
 }
@@ -390,7 +451,16 @@ func (s *server) callTool(params json.RawMessage) (string, bool) {
 		return p.Name + " is disabled on this bridge. Enable all actuation with SNAPREF_MCP_ALLOW_DRIVE=1 / --allow-drive, or this verb only with --allow-tools (SNAPREF_MCP_ALLOW_TOOLS).", true
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	callTimeout := s.opts.Timeout
+	if callTimeout <= 0 {
+		callTimeout = 90 * time.Second
+	}
+	if rawT := strings.TrimSpace(str("timeout")); rawT != "" {
+		if parsed, err := time.ParseDuration(rawT); err == nil && parsed > 0 && parsed <= 5*time.Minute {
+			callTimeout = parsed
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	d := s.opts.Driver
 
@@ -429,7 +499,34 @@ func (s *server) callTool(params json.RawMessage) (string, bool) {
 			s.audit(p.Name, session, false, false, "host write disabled")
 			return "browser_screenshot path is disabled on this bridge. Omit path for a unique managed temp file, or explicitly enable host writes with SNAPREF_MCP_ALLOW_HOST_WRITE=1 / --allow-host-write.", true
 		}
-		path, err := d.Screenshot(ctx, session, requestedPath)
+		viewportOnly := boolArg("viewport_only")
+		var oneShot *browser.DeviceEmulation
+		if vpStr := strings.TrimSpace(str("viewport")); vpStr != "" || boolArg("mobile") || strings.TrimSpace(str("color_scheme")) != "" {
+			spec := &browser.DeviceEmulation{Mobile: boolArg("mobile"), ColorScheme: strings.TrimSpace(str("color_scheme"))}
+			if vpStr != "" {
+				w, h, vpErr := parseViewportWxH(vpStr)
+				if vpErr != nil {
+					return vpErr.Error(), true
+				}
+				spec.Width, spec.Height = w, h
+			}
+			oneShot = spec
+		}
+		var path string
+		var err error
+		if (viewportOnly || oneShot != nil) && d != nil {
+			if optDrv, ok := d.(browser.ScreenshotOptionsDriver); ok {
+				art, capErr := optDrv.ScreenshotWithOptions(ctx, session, requestedPath, !viewportOnly, oneShot)
+				path, err = art.Path, capErr
+			} else if capDrv, ok := d.(browser.ScreenshotCaptureDriver); ok && oneShot == nil {
+				art, capErr := capDrv.ScreenshotWithCapture(ctx, session, requestedPath, !viewportOnly)
+				path, err = art.Path, capErr
+			} else {
+				path, err = d.Screenshot(ctx, session, requestedPath)
+			}
+		} else {
+			path, err = d.Screenshot(ctx, session, requestedPath)
+		}
 		if err != nil {
 			s.audit(p.Name, session, requestedPath != "", false, err.Error())
 			return err.Error(), true
@@ -501,6 +598,43 @@ func (s *server) callTool(params json.RawMessage) (string, bool) {
 		return s.runScript(ctx, p.Arguments)
 	case "browser_console":
 		return s.runConsole(ctx, p.Name, session, p.Arguments)
+	case "browser_viewport":
+		return s.runViewport(ctx, p.Name, session, p.Arguments)
+	case "browser_network":
+		return s.runNetwork(ctx, p.Name, session, p.Arguments)
+	case "browser_scroll":
+		return s.runScroll(ctx, p.Name, session, p.Arguments)
+	case "browser_hover":
+		value, ok := target()
+		if !ok {
+			return value, true
+		}
+		intDrv, ok := d.(browser.InteractionDriver)
+		if !ok {
+			return "driver does not support hover", true
+		}
+		return s.runDrive(p.Name, session, "target="+value, func() error { return intDrv.Hover(ctx, session, value) })
+	case "browser_inspect_el":
+		intDrv, ok := d.(browser.InteractionDriver)
+		if !ok {
+			return "driver does not support inspect_el", true
+		}
+		sel := ""
+		if strings.TrimSpace(str("selector")) != "" || strings.TrimSpace(str("ref")) != "" {
+			v, valid := target()
+			if !valid {
+				return v, true
+			}
+			sel = v
+		}
+		insp, err := intDrv.InspectElement(ctx, session, sel)
+		if err != nil {
+			return err.Error(), true
+		}
+		b, _ := json.MarshalIndent(insp, "", "  ")
+		return string(b), false
+	case "browser_assert":
+		return s.runAssert(ctx, session, p.Arguments)
 	default:
 		return "unknown tool: " + p.Name, true
 	}
@@ -649,6 +783,23 @@ func (d scriptPolicyDriver) Console(ctx context.Context, session string, opts br
 	return d.Driver.Console(ctx, session, opts)
 }
 
+func (d scriptPolicyDriver) Network(ctx context.Context, session string, opts browser.NetworkCaptureOptions) (*browser.NetworkCaptureResult, error) {
+	if opts.Navigate != "" && !d.server.originAllowed(opts.Navigate) {
+		return nil, fmt.Errorf("blocked: %s is not in the navigation allowlist (SNAPREF_MCP_ALLOW_ORIGINS)", opts.Navigate)
+	}
+	if netDrv, ok := d.Driver.(browser.NetworkDriver); ok {
+		return netDrv.Network(ctx, session, opts)
+	}
+	return nil, errors.New("driver does not support network capture")
+}
+
+func (d scriptPolicyDriver) SetEmulation(ctx context.Context, session string, spec *browser.DeviceEmulation) error {
+	if emDrv, ok := d.Driver.(browser.EmulationDriver); ok {
+		return emDrv.SetEmulation(ctx, session, spec)
+	}
+	return errors.New("driver does not support device emulation")
+}
+
 // runSnapshot handles the read-only browser_snapshot tool: it parses the
 // element-inventory options, captures via the driver, and returns the JSON
 // PageSnapshot. No actuation, so it is ungated — but a snapshot still reads the
@@ -660,6 +811,7 @@ func (s *server) runSnapshot(ctx context.Context, args map[string]any) (string, 
 		Filter:          str("filter"),
 		IncludeHidden:   boolArg("include_hidden"),
 		IncludeRect:     boolArg("include_rect"),
+		IncludeContent:  boolArg("include_content"),
 		WaitForSelector: str("wait_for_selector"),
 	}
 	if rawSettle := strings.TrimSpace(str("settle")); rawSettle != "" {

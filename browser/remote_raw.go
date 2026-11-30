@@ -113,7 +113,11 @@ func rawEvalValue(ctx context.Context, s *Session, url, js string, timeout time.
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close()
+	stopClose := context.AfterFunc(cctx, func() { _ = conn.Close() })
+	defer func() {
+		stopClose()
+		_ = conn.Close()
+	}()
 
 	var id int64
 	next := func() int64 { id++; return id }
@@ -209,7 +213,11 @@ func rawEvalIntoTarget(ctx context.Context, s *Session, targetType, targetURLPre
 	if err != nil {
 		return fmt.Errorf("dial target websocket: %w", err)
 	}
-	defer conn.Close()
+	stopClose := context.AfterFunc(cctx, func() { _ = conn.Close() })
+	defer func() {
+		stopClose()
+		_ = conn.Close()
+	}()
 
 	res, err := cdpCall(cctx, conn, 1, "Runtime.evaluate", map[string]any{
 		"expression": js, "returnByValue": true, "awaitPromise": true, "userGesture": true,
@@ -259,7 +267,11 @@ func rawNavigate(ctx context.Context, s *Session, url string, timeout time.Durat
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	stopClose := context.AfterFunc(cctx, func() { _ = conn.Close() })
+	defer func() {
+		stopClose()
+		_ = conn.Close()
+	}()
 	var id int64
 	next := func() int64 { id++; return id }
 	return rawNavigateOnConn(cctx, conn, next, url, navOpts, timeout)

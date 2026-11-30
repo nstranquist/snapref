@@ -9,10 +9,69 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
-const hotJSONLDefaultMax int64 = 64 << 10
+const hotJSONLDefaultMax int64 = 4 << 20
+
+var hotJSONLLocalLocks sync.Map
+
+func acquireJSONLLock(path string, timeout time.Duration) (func(), error) {
+	lockPath := path + ".lock"
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
+		return nil, err
+	}
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	deadline := time.Now().Add(timeout)
+	key, err := filepath.Abs(lockPath)
+	if err != nil {
+		return nil, err
+	}
+	value, _ := hotJSONLLocalLocks.LoadOrStore(key, newSessionLocalLock())
+	local := value.(*sessionLocalLock)
+	if !acquireLocalSessionLock(local, deadline) {
+		return nil, fmt.Errorf("hotjsonl: lock busy for %s", path)
+	}
+	releaseLocal := func() { local.permit <- struct{}{} }
+
+	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		releaseLocal()
+		return nil, err
+	}
+	for {
+		locked, lockErr := tryLockSessionFile(file)
+		if lockErr != nil {
+			_ = file.Close()
+			releaseLocal()
+			return nil, lockErr
+		}
+		if locked {
+			break
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			_ = file.Close()
+			releaseLocal()
+			return nil, fmt.Errorf("hotjsonl: lock timeout for %s", path)
+		}
+		if remaining > 10*time.Millisecond {
+			remaining = 10 * time.Millisecond
+		}
+		time.Sleep(remaining)
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			unlockSessionFile(file)
+			_ = file.Close()
+			releaseLocal()
+		})
+	}, nil
+}
 
 func hotJSONLMaxBytes() int64 {
 	raw := strings.TrimSpace(os.Getenv("SNAPREF_JSONL_MAX_BYTES"))
@@ -36,6 +95,12 @@ func appendAndRotateJSONL(path string, body []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
+	unlock, err := acquireJSONLLock(path, 5*time.Second)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
 	line := append(append([]byte(nil), body...), '\n')
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, perm)
 	if err != nil {
@@ -53,10 +118,19 @@ func appendAndRotateJSONL(path string, body []byte, perm os.FileMode) error {
 	if cerr != nil {
 		return cerr
 	}
-	return rotateJSONLIfNeeded(path)
+	return rotateJSONLIfNeededLocked(path)
 }
 
 func rotateJSONLIfNeeded(path string) error {
+	unlock, err := acquireJSONLLock(path, 5*time.Second)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return rotateJSONLIfNeededLocked(path)
+}
+
+func rotateJSONLIfNeededLocked(path string) error {
 	max := hotJSONLMaxBytes()
 	if max == 0 {
 		return nil
@@ -78,10 +152,10 @@ func rotateJSONLIfNeeded(path string) error {
 	if err := os.Rename(path, dest); err != nil {
 		return err
 	}
-	if err := gzipJSONLFile(dest); err != nil {
-		return err
-	}
-	return os.WriteFile(path, nil, fi.Mode().Perm())
+	// Do not WriteFile(path, nil) after rename: the next O_CREATE|O_APPEND
+	// creates a fresh live file atomically without racing or truncating
+	// concurrent writers.
+	return gzipJSONLFile(dest)
 }
 
 func uniqueJSONLRotationDest(path string) (string, error) {
