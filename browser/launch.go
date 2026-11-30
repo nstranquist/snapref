@@ -234,7 +234,11 @@ func openLocked(o OpenOptions) (*Session, error) {
 		return nil, cleanupErr
 	}
 	if o.ColorScheme != "" {
-		s.Emulation = &DeviceEmulation{ColorScheme: o.ColorScheme}
+		s.Emulation = &DeviceEmulation{
+			Width:       o.Viewport.Width,
+			Height:      o.Viewport.Height,
+			ColorScheme: o.ColorScheme,
+		}
 		_ = SaveSession(s)
 	}
 	return s, nil
