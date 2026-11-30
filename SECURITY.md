@@ -8,8 +8,10 @@ this repository.
 
 ## Reporting
 
-Do not open a public issue for a suspected vulnerability. Send a private report
-to the repository owner with:
+Do not open a public issue for a suspected vulnerability. Report it privately
+through GitHub private vulnerability reporting: on the repository's Security
+tab, choose "Report a vulnerability"
+(<https://github.com/nstranquist/snapref/security/advisories/new>). Include:
 
 - affected version and operating system;
 - the smallest safe reproduction;

@@ -12,6 +12,11 @@ Versioning plus the schema rules in `docs/VERSIONING.md`.
   `snapref-content-gate` checks that each number, status word and promise in
   the Markdown files is registered with a source in `docs/claims.json`.
 
+### Changed
+
+- `SECURITY.md` names GitHub private vulnerability reporting, on the
+  repository's Security tab, as the channel for vulnerability reports.
+
 ### Fixed
 
 - Release archives include the license and patent files of

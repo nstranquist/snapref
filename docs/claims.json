@@ -141,9 +141,9 @@
       "pages": [
         "SECURITY.md"
       ],
-      "text": "Send a private report to the repository owner",
+      "text": "Report it privately through GitHub private vulnerability reporting",
       "kind": "policy",
-      "source": "maintainer policy: SECURITY.md reporting section",
+      "source": "GitHub repository setting: `gh api repos/nstranquist/snapref/private-vulnerability-reporting` returns enabled true; maintainer policy: SECURITY.md reporting section",
       "verified": "2026-11-30",
       "recheck_by": "2027-05-29"
     },
