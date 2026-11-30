@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
 )
@@ -239,35 +240,43 @@ func applyEmulationOnConn(ctx context.Context, conn cdpTransport, e *DeviceEmula
 }
 
 // emulationActions is the chromedp form of applyEmulationOnConn.
-func emulationActions(e *DeviceEmulation) chromedp.Action {
-	return chromedp.ActionFunc(func(ctx context.Context) error {
+func emulationActions(e *DeviceEmulation) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 		if e == nil {
-			if err := emulation.ClearDeviceMetricsOverride().Do(ctx); err != nil {
+			if _, err := cdp.Call(ctx, t, emulation.ClearDeviceMetricsOverride, cdp.Empty{}); err != nil {
 				return err
 			}
-			if err := emulation.SetTouchEmulationEnabled(false).Do(ctx); err != nil {
+			if _, err := cdp.Call(ctx, t, emulation.SetTouchEmulationEnabled, emulation.SetTouchEmulationEnabledParams{Enabled: false}); err != nil {
 				return err
 			}
-			return emulation.SetEmulatedMedia().WithFeatures(mediaFeatures("", "")).Do(ctx)
+			_, err := cdp.Call(ctx, t, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{Features: mediaFeatures("", "")})
+			return err
 		}
 		if err := e.Validate(); err != nil {
 			return err
 		}
-		if err := emulation.SetDeviceMetricsOverride(int64(e.Width), int64(e.Height), e.Scale(), e.Mobile).
-			WithScale(1).
-			WithScreenWidth(int64(e.Width)).
-			WithScreenHeight(int64(e.Height)).
-			Do(ctx); err != nil {
+		if _, err := cdp.Call(ctx, t, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
+			Width:             int64(e.Width),
+			Height:            int64(e.Height),
+			DeviceScaleFactor: e.Scale(),
+			Mobile:            e.Mobile,
+			Scale:             1,
+			ScreenWidth:       int64(e.Width),
+			ScreenHeight:      int64(e.Height),
+		}); err != nil {
 			return err
 		}
-		touch := emulation.SetTouchEmulationEnabled(e.Touch)
+		touch := emulation.SetTouchEmulationEnabledParams{Enabled: e.Touch}
 		if e.Touch {
-			touch = touch.WithMaxTouchPoints(5)
+			touch.MaxTouchPoints = 5
 		}
-		if err := touch.Do(ctx); err != nil {
+		if _, err := cdp.Call(ctx, t, emulation.SetTouchEmulationEnabled, touch); err != nil {
 			return err
 		}
-		return emulation.SetEmulatedMedia().WithFeatures(mediaFeatures(e.ColorScheme, e.ReducedMotion)).Do(ctx)
+		_, err := cdp.Call(ctx, t, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
+			Features: mediaFeatures(e.ColorScheme, e.ReducedMotion),
+		})
+		return err
 	})
 }
 

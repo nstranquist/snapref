@@ -10,9 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 )
 
 // EvalPromise is RemoteEval with a 30s default timeout. RemoteEval awaits a
@@ -32,7 +34,7 @@ func EvalInNewTab(ctx context.Context, s *Session, url, js string, out any, time
 	if timeout == 0 {
 		timeout = 30 * time.Second
 	}
-	allocCtx, cancelAlloc := chromedp.NewRemoteAllocator(ctx, s.WSURL)
+	allocCtx, cancelAlloc := remote.NewAllocator(ctx, s.WSURL)
 	defer cancelAlloc()
 
 	newTargetID, err := createDevToolsTarget(ctx, s, url, timeout)
@@ -50,15 +52,17 @@ func EvalInNewTab(ctx context.Context, s *Session, url, js string, out any, time
 	defer cancelTab()
 	// Wait for the page to settle. WaitReady is unreliable for chrome-extension
 	// URLs; use a short fixed delay then evaluate.
-	if err := chromedp.Run(tabCtx, chromedp.ActionFunc(func(ctx context.Context) error {
+	if err := chromedp.Do(tabCtx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 		// Poll for document existence rather than fixed sleep.
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
 			var ready bool
-			res, _, err := runtime.Evaluate("document && document.readyState !== 'uninitialized'").
-				WithReturnByValue(true).Do(ctx)
-			if err == nil && res != nil && len(res.Value) > 0 {
-				_ = chromedpUnmarshal(res.Value, &ready)
+			res, err := cdp.Call(ctx, t, runtime.Evaluate, runtime.EvaluateParams{
+				Expression:    "document && document.readyState !== 'uninitialized'",
+				ReturnByValue: cdpBool(true),
+			})
+			if err == nil && res.Result != nil && len(res.Result.Value) > 0 {
+				_ = chromedpUnmarshal(res.Result.Value, &ready)
 				if ready {
 					return nil
 				}
@@ -70,8 +74,8 @@ func EvalInNewTab(ctx context.Context, s *Session, url, js string, out any, time
 		return err
 	}
 
-	return chromedp.Run(tabCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		return runEvalPromise(ctx, js, out)
+	return chromedp.Do(tabCtx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		return runEvalPromise(ctx, t, js, out)
 	}))
 }
 
@@ -149,21 +153,22 @@ func EvalPromiseInTarget(ctx context.Context, s *Session, targetURLPrefix string
 	return EvalInTarget(ctx, s, targetURLPrefix, js, out, timeout)
 }
 
-func runEvalPromise(ctx context.Context, js string, out any) error {
-	res, exc, err := runtime.Evaluate(js).
-		WithAwaitPromise(true).
-		WithReturnByValue(true).
-		Do(ctx)
+func runEvalPromise(ctx context.Context, t *chromedp.Target, js string, out any) error {
+	res, err := cdp.Call(ctx, t, runtime.Evaluate, runtime.EvaluateParams{
+		Expression:    js,
+		AwaitPromise:  cdpBool(true),
+		ReturnByValue: cdpBool(true),
+	})
 	if err != nil {
 		return err
 	}
-	if exc != nil {
-		return &JavaScriptEvalError{Cause: exc}
+	if res.ExceptionDetails != nil {
+		return &JavaScriptEvalError{Cause: &chromedp.ExceptionError{ExceptionDetails: res.ExceptionDetails}}
 	}
-	if res == nil || len(res.Value) == 0 || out == nil {
+	if res.Result == nil || len(res.Result.Value) == 0 || out == nil {
 		return nil
 	}
-	return chromedpUnmarshal(res.Value, out)
+	return chromedpUnmarshal(res.Result.Value, out)
 }
 
 // chromedpUnmarshal handles the JSON-decoded value returned by

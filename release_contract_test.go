@@ -264,11 +264,7 @@ func validSemanticVersion(version string) bool {
 var thirdPartyDependencies = map[string]string{
 	"github.com/chromedp/cdproto":        "third_party/licenses/github.com/chromedp/cdproto/LICENSE",
 	"github.com/chromedp/chromedp":       "third_party/licenses/github.com/chromedp/chromedp/LICENSE",
-	"github.com/chromedp/sysutil":        "third_party/licenses/github.com/chromedp/sysutil/LICENSE",
 	"github.com/go-json-experiment/json": "third_party/licenses/github.com/go-json-experiment/json/LICENSE",
-	"github.com/gobwas/httphead":         "third_party/licenses/github.com/gobwas/httphead/LICENSE",
-	"github.com/gobwas/pool":             "third_party/licenses/github.com/gobwas/pool/LICENSE",
-	"github.com/gobwas/ws":               "third_party/licenses/github.com/gobwas/ws/LICENSE",
 	"go.starlark.net":                    "third_party/licenses/go.starlark.net/LICENSE",
 	"go.yaml.in/yaml/v3":                 "third_party/licenses/go.yaml.in/yaml/v3/LICENSE",
 	"golang.org/x/sys":                   "third_party/licenses/golang.org/x/sys/LICENSE",

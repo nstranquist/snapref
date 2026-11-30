@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 )
 
@@ -142,13 +141,12 @@ func fallbackPrecondition(v string) string {
 }
 
 func probeActionability(ctx context.Context, js string) (actionabilityResult, error) {
-	var out actionabilityResult
-	err := chromedp.Run(ctx, chromedp.Evaluate(js, &out, awaitPromise))
+	out, err := chromedp.Run(ctx, chromedp.Evaluate[actionabilityResult](js, chromedp.EvalAwaitPromise))
 	if err != nil {
 		if installErr := installActionabilityProbe(ctx); installErr != nil {
 			return out, err
 		}
-		err = chromedp.Run(ctx, chromedp.Evaluate(js, &out, awaitPromise))
+		out, err = chromedp.Run(ctx, chromedp.Evaluate[actionabilityResult](js, chromedp.EvalAwaitPromise))
 	}
 	return out, err
 }
@@ -162,10 +160,6 @@ func actionabilityTimeout(timeout time.Duration) time.Duration {
 
 func actionabilityRunTimeout(timeout time.Duration) time.Duration {
 	return actionabilityTimeout(timeout) + actionabilityOuterGrace
-}
-
-func awaitPromise(p *runtime.EvaluateParams) *runtime.EvaluateParams {
-	return p.WithAwaitPromise(true)
 }
 
 func selectorActionabilityJS(selector string) string {
@@ -307,6 +301,6 @@ func actionabilityBootstrapJS() string {
 }
 
 func installActionabilityProbe(ctx context.Context) error {
-	var ok bool
-	return chromedp.Run(ctx, chromedp.Evaluate(actionabilityBootstrapJS(), &ok))
+	_, err := chromedp.Run(ctx, chromedp.Evaluate[bool](actionabilityBootstrapJS()))
+	return err
 }

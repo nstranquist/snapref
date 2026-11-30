@@ -6,13 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/chromedp"
 	"strings"
 	"testing"
 )
 
 func TestOperationErrorsIgnorePageText(t *testing.T) {
 	for _, message := range []string{"policy denied", "context canceled selector transport", "secret=https://user:password@example.test"} {
-		exception := &runtime.ExceptionDetails{Text: message}
+		exception := &chromedp.ExceptionError{ExceptionDetails: &runtime.ExceptionDetails{Text: message}}
 		eval := fmt.Errorf("outer: %w", &JavaScriptEvalError{Cause: exception})
 		if got := ClassifyError(eval); got != ErrorClassUsage {
 			t.Fatalf("eval class=%s", got)

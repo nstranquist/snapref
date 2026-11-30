@@ -1075,9 +1075,9 @@
       "pages": [
         "THIRD_PARTY_NOTICES.md"
       ],
-      "text": "`go.yaml.in/yaml/v3` `v3.0.4` — MIT and Apache-2.0;",
+      "text": "`go.yaml.in/yaml/v3` `v3.0.6` — MIT and Apache-2.0;",
       "kind": "compatibility",
-      "source": "go.mod require go.yaml.in/yaml/v3 v3.0.4; third_party/licenses/go.yaml.in/yaml/v3/LICENSE and NOTICE",
+      "source": "go.mod require go.yaml.in/yaml/v3 v3.0.6; third_party/licenses/go.yaml.in/yaml/v3/LICENSE and NOTICE",
       "verified": "2026-11-30",
       "recheck_by": "2027-05-29"
     },
@@ -1086,9 +1086,9 @@
       "pages": [
         "THIRD_PARTY_NOTICES.md"
       ],
-      "text": "`golang.org/x/sys` `v0.47.0` — BSD-3-Clause, with its patent grant included;",
+      "text": "`golang.org/x/sys` `v0.50.0` — BSD-3-Clause, with its patent grant included;",
       "kind": "compatibility",
-      "source": "go.mod require golang.org/x/sys v0.47.0; third_party/licenses/golang.org/x/sys/LICENSE and PATENTS",
+      "source": "go.mod require golang.org/x/sys v0.50.0; third_party/licenses/golang.org/x/sys/LICENSE and PATENTS",
       "verified": "2026-11-30",
       "recheck_by": "2027-05-29"
     },
@@ -1108,9 +1108,9 @@
       "pages": [
         "THIRD_PARTY_NOTICES.md"
       ],
-      "text": "`golang.org/x/text` `v0.36.0` — BSD-3-Clause, with its patent grant included;",
+      "text": "`golang.org/x/text` `v0.44.0` — BSD-3-Clause, with its patent grant included;",
       "kind": "compatibility",
-      "source": "go.mod require golang.org/x/text v0.36.0 // indirect; third_party/licenses/golang.org/x/text/LICENSE and PATENTS",
+      "source": "go.mod require golang.org/x/text v0.44.0 // indirect; third_party/licenses/golang.org/x/text/LICENSE and PATENTS",
       "verified": "2026-11-30",
       "recheck_by": "2027-05-29"
     },

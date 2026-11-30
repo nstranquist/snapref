@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto"
-	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 	"github.com/go-json-experiment/json/jsontext"
 )
 
@@ -67,7 +67,7 @@ func dialFirstPageNoEmulation(ctx context.Context, s *Session) (interface {
 			return nil, errors.New("no page target on session — open or navigate first")
 		}
 	}
-	conn, err := chromedp.DialContext(ctx, wsURL)
+	conn, err := remote.DialContext(ctx, wsURL)
 	if err != nil {
 		return nil, fmt.Errorf("dial page websocket: %w", err)
 	}
@@ -209,7 +209,7 @@ func rawEvalIntoTarget(ctx context.Context, s *Session, targetType, targetURLPre
 	if wsURL == "" {
 		return fmt.Errorf("no %s target with URL prefix %q", targetType, targetURLPrefix)
 	}
-	conn, err := chromedp.DialContext(cctx, wsURL)
+	conn, err := remote.DialContext(cctx, wsURL)
 	if err != nil {
 		return fmt.Errorf("dial target websocket: %w", err)
 	}

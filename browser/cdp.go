@@ -9,10 +9,13 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 )
+
+func cdpBool(v bool) *bool { return &v }
 
 // LaunchOptions controls the headless Chromium one-shot used by stateless
 // commands. Slice B will reuse the same struct for the open/close path.
@@ -109,14 +112,20 @@ func newAllocCtx(parent context.Context, o LaunchOptions) (context.Context, cont
 // launchNavigate is the start of every stateless run: the launch's colour
 // scheme and reduced motion in one media call (set before the page loads, so
 // first paint already matches), then the navigation and the body wait.
-func launchNavigate(o LaunchOptions, url string) []chromedp.Action {
-	actions := []chromedp.Action{}
+func launchNavigate(o LaunchOptions, url string) []chromedp.Action[chromedp.Void] {
+	actions := []chromedp.Action[chromedp.Void]{}
 	if o.ColorScheme != "" || o.ReducedMotion != "" {
-		actions = append(actions, emulation.SetEmulatedMedia().WithFeatures(mediaFeatures(o.ColorScheme, o.ReducedMotion)))
+		features := mediaFeatures(o.ColorScheme, o.ReducedMotion)
+		actions = append(actions, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+			_, err := cdp.Call(ctx, t, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
+				Features: features,
+			})
+			return err
+		}))
 	}
 	return append(actions,
 		chromedp.Navigate(url),
-		chromedp.WaitReady("body", chromedp.ByQuery),
+		chromedp.WaitReady(chromedp.CSS("body")),
 	)
 }
 
@@ -150,22 +159,22 @@ func ScreenshotWithCaptureAndWait(ctx context.Context, opts LaunchOptions, url s
 	var buf []byte
 	actions := launchNavigate(o, url)
 	if waitSelector != "" {
-		actions = append(actions, chromedp.WaitVisible(waitSelector, chromedp.ByQuery))
+		actions = append(actions, chromedp.WaitVisible(chromedp.CSS(waitSelector)))
 	}
 	actions = append(actions,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			data, err := page.CaptureScreenshot().
-				WithCaptureBeyondViewport(captureBeyondViewport).
-				WithFromSurface(true).
-				Do(ctx)
+		chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+			res, err := cdp.Call(ctx, t, page.CaptureScreenshot, page.CaptureScreenshotParams{
+				CaptureBeyondViewport: cdpBool(captureBeyondViewport),
+				FromSurface:           cdpBool(true),
+			})
 			if err != nil {
 				return err
 			}
-			buf = data
+			buf = res.Data
 			return nil
 		}),
 	)
-	if err := chromedp.Run(taskCtx, actions...); err != nil {
+	if err := chromedp.Do(taskCtx, actions...); err != nil {
 		return nil, fmt.Errorf("screenshot %s: %w", url, err)
 	}
 	return buf, nil
@@ -193,9 +202,9 @@ func Eval(ctx context.Context, opts LaunchOptions, url, js string, out any) erro
 	defer cancelTimeout()
 
 	actions := append(launchNavigate(o, url),
-		chromedp.ActionFunc(func(ctx context.Context) error { return runEvalPromise(ctx, js, out) }),
+		chromedp.Func(func(ctx context.Context, t *chromedp.Target) error { return runEvalPromise(ctx, t, js, out) }),
 	)
-	if err := chromedp.Run(taskCtx, actions...); err != nil {
+	if err := chromedp.Do(taskCtx, actions...); err != nil {
 		return fmt.Errorf("eval %s: %w", url, err)
 	}
 	return nil
@@ -222,9 +231,11 @@ func FetchHTML(ctx context.Context, opts LaunchOptions, url string) (string, err
 	taskCtx, cancelTimeout := context.WithTimeout(taskCtx, o.Timeout)
 	defer cancelTimeout()
 
-	var html string
-	actions := append(launchNavigate(o, url), chromedp.OuterHTML("html", &html, chromedp.ByQuery))
-	if err := chromedp.Run(taskCtx, actions...); err != nil {
+	if err := chromedp.Do(taskCtx, launchNavigate(o, url)...); err != nil {
+		return "", fmt.Errorf("fetch %s: %w", url, err)
+	}
+	html, err := chromedp.Run(taskCtx, chromedp.OuterHTML(chromedp.CSS("html")))
+	if err != nil {
 		return "", fmt.Errorf("fetch %s: %w", url, err)
 	}
 	return html, nil

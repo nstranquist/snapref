@@ -94,8 +94,8 @@ func SelectOn(parent context.Context, taskCtx context.Context, target, optionLab
 		if err := waitForSelectorActionable(ctx, "select", target, actionTimeout); err != nil {
 			return err
 		}
-		var selected bool
-		if err := chromedp.Run(ctx, chromedp.Evaluate(expression, &selected)); err != nil {
+		selected, err := chromedp.Run(ctx, chromedp.Evaluate[bool](expression))
+		if err != nil {
 			return fmt.Errorf("select option: %w", selectionError(err))
 		}
 		if !selected {

@@ -24,6 +24,7 @@ import (
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
+	"github.com/chromedp/chromedp/remote"
 )
 
 // remoteCtx owns a CDP connection, but does not own the persistent page.
@@ -56,8 +57,14 @@ func remoteCtx(parent context.Context, s *Session) (context.Context, context.Can
 		closeConnection()
 		return nil, nil, nil, err
 	}
-	connected, err := chromedp.NewBrowser(connectionCtx, s.WSURL)
+	conn, err := remote.DialContext(connectionCtx, s.WSURL)
 	if err != nil {
+		closeConnection()
+		return nil, nil, nil, fmt.Errorf("connect persistent browser: %w", err)
+	}
+	connected, err := chromedp.NewBrowserTransport(connectionCtx, conn)
+	if err != nil {
+		_ = conn.Close()
 		closeConnection()
 		return nil, nil, nil, fmt.Errorf("connect persistent browser: %w", err)
 	}
@@ -66,7 +73,7 @@ func remoteCtx(parent context.Context, s *Session) (context.Context, context.Can
 	})
 	// Initialize on the connection lifetime, so an operation's deadline cannot
 	// become the target event-loop lifetime.
-	if err := chromedp.Run(taskCtx); err != nil {
+	if err := chromedp.Do(taskCtx); err != nil {
 		closeConnection()
 		return nil, nil, nil, fmt.Errorf("attach persistent page: %w", err)
 	}
@@ -74,7 +81,7 @@ func remoteCtx(parent context.Context, s *Session) (context.Context, context.Can
 	// persisted override on this new attachment unless a live holder keeps
 	// it (see DeviceEmulation and emulation_hold.go).
 	if s.Emulation != nil && !holderServes(s) {
-		if err := chromedp.Run(taskCtx, emulationActions(s.Emulation)); err != nil {
+		if err := chromedp.Do(taskCtx, emulationActions(s.Emulation)); err != nil {
 			closeConnection()
 			return nil, nil, nil, fmt.Errorf("re-apply session viewport %s: %w", s.Emulation, err)
 		}
@@ -204,14 +211,19 @@ func NewRemoteContext(parent context.Context, s *Session) (context.Context, cont
 // for body. The action deadline does not cancel the initialized tab context.
 func NavigateOn(parent context.Context, taskCtx context.Context, url string, timeout time.Duration) error {
 	return runWithTimeout(parent, taskCtx, timeout, func(ctx context.Context) error {
-		return chromedp.Run(ctx,
+		return chromedp.Do(ctx,
 			// Disable the HTTP cache (like DevTools' "Disable cache") so navigate
 			// always fetches fresh — dev servers recycle ports, and a stale cached
 			// app on a reused port is a silent, confusing test failure.
-			network.Enable(),
-			network.SetCacheDisabled(true),
+			chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+				if _, err := cdp.Call(ctx, t, network.Enable, network.EnableParams{}); err != nil {
+					return err
+				}
+				_, err := cdp.Call(ctx, t, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true})
+				return err
+			}),
 			chromedp.Navigate(url),
-			chromedp.WaitReady("body", chromedp.ByQuery),
+			chromedp.WaitReady(chromedp.CSS("body")),
 		)
 	})
 }
@@ -219,7 +231,7 @@ func NavigateOn(parent context.Context, taskCtx context.Context, url string, tim
 // ClickOn clicks a CSS selector in an existing tab context after waiting for
 // actionability (present, visible, in-view, enabled, stable, and unoccluded).
 func ClickOn(parent context.Context, taskCtx context.Context, selector string, timeout time.Duration) error {
-	query, queryOption, err := targetQuery(selector)
+	query, isJSPath, err := targetQuery(selector)
 	if err != nil {
 		return err
 	}
@@ -228,23 +240,26 @@ func ClickOn(parent context.Context, taskCtx context.Context, selector string, t
 		if err := waitForSelectorActionable(ctx, "click", selector, actionTimeout); err != nil {
 			return err
 		}
-		return chromedp.Run(ctx, chromedp.Click(query, queryOption))
+		if isJSPath {
+			return chromedp.Do(ctx, chromedp.Click(chromedp.JSPath(query)))
+		}
+		return chromedp.Do(ctx, chromedp.Click(chromedp.CSS(query)))
 	})
 }
 
-func targetQuery(target string) (string, chromedp.QueryOption, error) {
+func targetQuery(target string) (string, bool, error) {
 	locator, nested, err := decodeTargetLocator(target)
 	if err != nil {
-		return "", nil, err
+		return "", false, err
 	}
 	if !nested && !isSpecialTargetPrefix(locator.Selector) {
-		return locator.Selector, chromedp.ByQuery, nil
+		return locator.Selector, false, nil
 	}
 	expression, _, err := targetElementExpression(target)
 	if err != nil {
-		return "", nil, err
+		return "", false, err
 	}
-	return expression, chromedp.ByJSPath, nil
+	return expression, true, nil
 }
 
 // sleepCtx sleeps d or returns early if ctx is cancelled.
@@ -264,9 +279,9 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 // CDP click so framework handlers fire exactly as for ClickOn.
 func ClickSearchOn(parent context.Context, taskCtx context.Context, query string, timeout time.Duration) error {
 	return runWithTimeout(parent, taskCtx, timeout, func(ctx context.Context) error {
-		return chromedp.Run(ctx,
-			chromedp.WaitVisible(query, chromedp.BySearch),
-			chromedp.Click(query, chromedp.BySearch),
+		return chromedp.Do(ctx,
+			chromedp.WaitVisible(query),
+			chromedp.Click(query),
 		)
 	})
 }
@@ -274,7 +289,7 @@ func ClickSearchOn(parent context.Context, taskCtx context.Context, query string
 // WaitSearchOn waits until the first node matching a DOM search query is visible.
 func WaitSearchOn(parent context.Context, taskCtx context.Context, query string, timeout time.Duration) error {
 	return runWithTimeout(parent, taskCtx, timeout, func(ctx context.Context) error {
-		return chromedp.Run(ctx, chromedp.WaitVisible(query, chromedp.BySearch))
+		return chromedp.Do(ctx, chromedp.WaitVisible(query))
 	})
 }
 
@@ -384,22 +399,24 @@ const fillElementJS = `(function(payload) {
   return actual === value;
 })`
 
-func fillNode(ctx context.Context, node *cdp.Node, text string) error {
-	object, err := dom.ResolveNode().WithNodeID(node.NodeID).Do(ctx)
+func fillNode(ctx context.Context, t *chromedp.Target, node *chromedp.Node, text string) error {
+	resolved, err := cdp.Call(ctx, t, dom.ResolveNode, dom.ResolveNodeParams{NodeID: node.NodeID})
 	if err != nil {
 		return fmt.Errorf("resolve type target: %w", err)
 	}
-	defer func() { _ = runtime.ReleaseObject(object.ObjectID).Do(ctx) }()
+	object := resolved.Object
+	defer func() {
+		_, _ = cdp.Call(ctx, t, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: object.ObjectID})
+	}()
 
-	var filled bool
-	err = chromedp.CallFunctionOn(fillElementJS, &filled,
-		func(params *runtime.CallFunctionOnParams) *runtime.CallFunctionOnParams {
-			return params.WithObjectID(object.ObjectID)
+	filled, err := chromedp.CallFunctionOn[bool](fillElementJS,
+		func(params *runtime.CallFunctionOnParams) {
+			params.ObjectID = object.ObjectID
 		},
 		struct {
 			Value string `json:"value"`
 		}{Value: text},
-	).Do(ctx)
+	)(ctx, t)
 	if err != nil {
 		return fmt.Errorf("fill type target: %w", err)
 	}
@@ -412,7 +429,7 @@ func fillNode(ctx context.Context, node *cdp.Node, text string) error {
 // TypeOn replaces the content of an editable selector in an existing tab
 // context and emits bubbling input and change events.
 func TypeOn(parent context.Context, taskCtx context.Context, selector, text string, timeout time.Duration) error {
-	query, queryOption, err := targetQuery(selector)
+	query, isJSPath, err := targetQuery(selector)
 	if err != nil {
 		return err
 	}
@@ -421,15 +438,16 @@ func TypeOn(parent context.Context, taskCtx context.Context, selector, text stri
 		if err := waitForSelectorActionable(ctx, "type", selector, actionTimeout); err != nil {
 			return err
 		}
-		return chromedp.Run(ctx, chromedp.QueryAfter(query,
-			func(ctx context.Context, _ runtime.ExecutionContextID, nodes ...*cdp.Node) error {
-				if len(nodes) == 0 {
-					return fmt.Errorf("selector %q did not return any nodes", selector)
-				}
-				return fillNode(ctx, nodes[0], text)
-			},
-			queryOption,
-		))
+		after := chromedp.After(func(ctx context.Context, t *chromedp.Target, nodes []*chromedp.Node) error {
+			if len(nodes) == 0 {
+				return fmt.Errorf("selector %q did not return any nodes", selector)
+			}
+			return fillNode(ctx, t, nodes[0], text)
+		})
+		if isJSPath {
+			return chromedp.Do(ctx, chromedp.Query(chromedp.JSPath(query), after))
+		}
+		return chromedp.Do(ctx, chromedp.Query(chromedp.CSS(query), after))
 	})
 }
 
@@ -475,30 +493,39 @@ func PressOn(parent context.Context, taskCtx context.Context, key string, timeou
 		if err := waitForFocusedActionable(ctx, "press", actionTimeout); err != nil {
 			return err
 		}
-		return chromedp.Run(ctx, chromedp.KeyEvent(keyEventArg(key)))
+		return chromedp.Do(ctx, chromedp.KeyEvent(keyEventArg(key)))
 	})
 }
 
 // WaitVisibleOn waits for a CSS selector to become visible.
 func WaitVisibleOn(parent context.Context, taskCtx context.Context, selector string, timeout time.Duration) error {
-	query, queryOption, err := targetQuery(selector)
+	query, isJSPath, err := targetQuery(selector)
 	if err != nil {
 		return err
 	}
 	return runWithTimeout(parent, taskCtx, timeout, func(ctx context.Context) error {
-		return chromedp.Run(ctx, chromedp.WaitVisible(query, queryOption))
+		if isJSPath {
+			return chromedp.Do(ctx, chromedp.WaitVisible(chromedp.JSPath(query)))
+		}
+		return chromedp.Do(ctx, chromedp.WaitVisible(chromedp.CSS(query)))
 	})
 }
 
 // TextOn reads visible text from a CSS selector.
 func TextOn(parent context.Context, taskCtx context.Context, selector string, timeout time.Duration) (string, error) {
-	query, queryOption, err := targetQuery(selector)
+	query, isJSPath, err := targetQuery(selector)
 	if err != nil {
 		return "", err
 	}
 	var text string
 	err = runWithTimeout(parent, taskCtx, timeout, func(ctx context.Context) error {
-		return chromedp.Run(ctx, chromedp.Text(query, &text, queryOption))
+		var runErr error
+		if isJSPath {
+			text, runErr = chromedp.Run(ctx, chromedp.Text(chromedp.JSPath(query)))
+		} else {
+			text, runErr = chromedp.Run(ctx, chromedp.Text(chromedp.CSS(query)))
+		}
+		return runErr
 	})
 	return text, err
 }
@@ -508,9 +535,9 @@ func TextOn(parent context.Context, taskCtx context.Context, selector string, ti
 // tab context.
 func EvaluateOn(parent context.Context, taskCtx context.Context, js string, out any, timeout time.Duration) error {
 	return runWithTimeout(parent, taskCtx, timeout, func(ctx context.Context) error {
-		// chromedp.Run attaches the tab's executor that runtime.Evaluate needs.
-		return chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return runEvalPromise(ctx, js, out)
+		// chromedp.Do attaches the tab's target that runtime.Evaluate needs.
+		return chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+			return runEvalPromise(ctx, t, js, out)
 		}))
 	})
 }
@@ -573,35 +600,35 @@ func RemoteScreenshotWithCaptureAndWait(ctx context.Context, s *Session, url str
 	// Empty url means "capture current page" — needed for multi-step flows
 	// in a persistent session where intermediate state must be preserved
 	// across screenshots. Mirrors the same convention used by RemoteEval.
-	actions := []chromedp.Action{}
+	actions := []chromedp.Action[chromedp.Void]{}
 	if url != "" {
 		actions = append(actions, chromedp.Navigate(url))
 	}
-	actions = append(actions, chromedp.WaitReady("body", chromedp.ByQuery))
+	actions = append(actions, chromedp.WaitReady(chromedp.CSS("body")))
 	if waitSelector != "" {
-		actions = append(actions, chromedp.WaitVisible(waitSelector, chromedp.ByQuery))
+		actions = append(actions, chromedp.WaitVisible(chromedp.CSS(waitSelector)))
 	}
 	var buf []byte
 	if holderServes(s) {
 		// The holder owns the override: navigate here, capture on its
 		// connection (see emulation_capture.go).
-		if err := chromedp.Run(tctx, actions...); err != nil {
+		if err := chromedp.Do(tctx, actions...); err != nil {
 			return nil, err
 		}
 		return holderCapture(tctx, s, captureBeyondViewport)
 	}
-	actions = append(actions, chromedp.ActionFunc(func(ctx context.Context) error {
-		data, err := page.CaptureScreenshot().
-			WithCaptureBeyondViewport(captureBeyondViewport).
-			WithFromSurface(true).
-			Do(ctx)
+	actions = append(actions, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		res, err := cdp.Call(ctx, t, page.CaptureScreenshot, page.CaptureScreenshotParams{
+			CaptureBeyondViewport: cdpBool(captureBeyondViewport),
+			FromSurface:           cdpBool(true),
+		})
 		if err != nil {
 			return err
 		}
-		buf = data
+		buf = res.Data
 		return nil
 	}))
-	if err := chromedp.Run(tctx, actions...); err != nil {
+	if err := chromedp.Do(tctx, actions...); err != nil {
 		return nil, err
 	}
 	return buf, nil
@@ -754,12 +781,14 @@ func RemoteFetchHTML(ctx context.Context, s *Session, url string, timeout time.D
 	tctx, tcancel := context.WithTimeout(taskCtx, timeout)
 	defer tcancel()
 
-	var html string
-	if err := chromedp.Run(tctx,
+	if err := chromedp.Do(tctx,
 		chromedp.Navigate(url),
-		chromedp.WaitReady("body", chromedp.ByQuery),
-		chromedp.OuterHTML("html", &html, chromedp.ByQuery),
+		chromedp.WaitReady(chromedp.CSS("body")),
 	); err != nil {
+		return "", err
+	}
+	html, err := chromedp.Run(tctx, chromedp.OuterHTML(chromedp.CSS("html")))
+	if err != nil {
 		return "", err
 	}
 	return html, nil

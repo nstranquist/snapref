@@ -2,7 +2,7 @@ package browser
 
 import (
 	"errors"
-	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/chromedp"
 )
 
 // JavaScriptEvalError marks a caller expression that threw. Page text is never
@@ -20,7 +20,7 @@ func (e *SelectOptionError) Error() string { return "select option: " + e.Cause.
 func (e *SelectOptionError) Unwrap() error { return e.Cause }
 
 func selectionError(err error) error {
-	var exception *runtime.ExceptionDetails
+	var exception *chromedp.ExceptionError
 	if errors.As(err, &exception) {
 		return &SelectOptionError{Cause: err}
 	}
