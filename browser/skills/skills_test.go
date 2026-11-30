@@ -78,7 +78,7 @@ func TestSkillsRootDomainsListsSeededDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Defaults shipped: linkedin/tiktok/youtube/instagram (the originals)
-	// + github (lifted 2026-05-04 from browser-use/browser-harness)
+	// + github (trending-page extractor)
 	// + job-posting (generic Greenhouse/Lever/Ashby extraction).
 	want := map[Domain]bool{
 		DomainLinkedIn:   true,

@@ -21,7 +21,8 @@ and it does not search for a personal Chrome installation.
 
 Named CLI sessions are isolated profiles under `SNAPREF_HOME` (default
 `~/.snapref/browser`). Headless managed runtimes are the default. `auto` uses
-only verified managed runtimes or an explicit `SNAPREF_CHROME` override.
+only verified managed runtimes or an explicit external path (`SNAPREF_CHROME`,
+`LaunchOptions.Chrome` or `OpenOptions.ChromePath`).
 
 Snapshot refs are revision-bound. A later snapshot invalidates prior refs.
 Actuation rechecks the live fingerprint and fails closed on drift. A bounded

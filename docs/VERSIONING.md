@@ -16,7 +16,7 @@ While SnapRef remains below 1.0, a reviewed breaking change requires a minor
 bump. Release candidates use the allowlisted `rc` or `beta` channels. The
 governed release flow is `intent` → `plan` → `apply --input-sha256 <digest>
 --confirm` → review/commit → `tag --confirm`. The reviewed plan supplies the
-digest. Tags use `snapref/v{version}`.
+digest. Tags use `v{version}`.
 
 ProcessTree `v0.1.0-rc.1` is vendored at `processtree/` inside this module.
 `go.mod` must not contain a `replace` directive. A later reviewed change may

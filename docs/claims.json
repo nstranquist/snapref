@@ -1,0 +1,1327 @@
+{
+  "schema_version": 1,
+  "exclude": [],
+  "records": [
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.3.1 - 2026-11-30",
+      "sha256": "ded79605a0e922f6d238f392f5ef7919c16a50dc86a8f2dd6fc807d3bbddb9ce",
+      "source": "tag v0.3.1 (entry written for tag v0.3.2)",
+      "verified": "2026-11-30"
+    },
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.3.0 - 2026-11-30",
+      "sha256": "c13da18ec845cf194ab3781774650c714b11f46cb9cc7b7d2fc3680f61be0e7a",
+      "source": "tag v0.3.0",
+      "verified": "2026-11-30"
+    },
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.2.5 - 2026-11-28",
+      "sha256": "e22022e414cbbf6c3df22f56b380877ceb6c8dd0789af69511ba59b3ae14d278",
+      "source": "tag v0.2.5",
+      "verified": "2026-11-30"
+    },
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.2.4 - 2026-11-24",
+      "sha256": "1642aaeb1e9925ac965c45f060f7c4608892b77f421ed45883b639c6e550b75e",
+      "source": "tag v0.2.4",
+      "verified": "2026-11-30"
+    },
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.2.3 - 2026-11-18",
+      "sha256": "e0fde0e123e9af70cbc30167d4b27ee86af5d0bc52acdeaaa64f29d9b7dd187f",
+      "source": "tag v0.2.3",
+      "verified": "2026-11-30"
+    },
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.2.2 - 2026-11-17",
+      "sha256": "44243fb566dd29b33fc70d4c15b62d16eff4cbdac5b0570629289ecfbe8a4cd2",
+      "source": "tag v0.2.2",
+      "verified": "2026-11-30"
+    },
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.2.1 - 2026-11-17",
+      "sha256": "4cd8629d0d5edc652bd36c57c806a2d275c6f92d82463bdb610aa3c5d11fe519",
+      "source": "tag v0.2.1",
+      "verified": "2026-11-30"
+    },
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.2.0 - 2026-11-16",
+      "sha256": "102d8a2cd85cbfa685382c2cb60d8e629cac1ff2c41fbb45525ec5224b01c02c",
+      "source": "tag v0.2.0",
+      "verified": "2026-11-30"
+    },
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.2.0-rc.2 - 2026-11-02",
+      "sha256": "12c6a14154e3f38f54938b4031194c2d31504e09801e23dc882bbec7b72560ed",
+      "source": "tag v0.2.0-rc.2",
+      "verified": "2026-11-30"
+    },
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.2.0-rc.1 - 2026-07-16",
+      "sha256": "a243c4258bdb8480534b0a0fb83a89ea6528fdc9d808332f961f19ec86c60158",
+      "source": "tag v0.2.0-rc.1",
+      "verified": "2026-11-30"
+    },
+    {
+      "page": "CHANGELOG.md",
+      "heading": "## 0.1.0-rc.1 - 2026-07-12",
+      "sha256": "dc8bbdbde39af8a4ce9f40bc12e51e502607bd2f454309ddc07f229db692783d",
+      "source": "tag v0.2.0-rc.1 (CHANGELOG.md; 0.1.0-rc.1 was never tagged)",
+      "verified": "2026-11-30"
+    }
+  ],
+  "claims": [
+    {
+      "id": "changelog.unreleased.doc-fixes",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "the telemetry rotate default is 4MiB, telemetry does not record a `select` option label",
+      "kind": "capability",
+      "source": "browser/hotjsonl.go hotJSONLDefaultMax (4 << 20); script/telemetry.go step events carry the verb, plan and capture keys but no option; mcp/mcp.go select audit records option_bytes; go test ./mcp -run TestSelectIsDriveGatedAndRedactsTheOptionLabelFromAudit",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.select-telemetry",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Telemetry does not record the option label. The MCP audit records only its byte count.",
+      "kind": "security",
+      "source": "script/telemetry.go step events carry the verb, plan and capture keys but no option; mcp/mcp.go select audit records target and option_bytes; go test ./mcp -run TestSelectIsDriveGatedAndRedactsTheOptionLabelFromAudit",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.processtree-scope",
+      "pages": [
+        "README.md"
+      ],
+      "text": "`processtree` is a vendored MIT copy used only in the release and benchmark tools: both use it for bounded subprocess cancellation, and the release tool also uses it for a minimal subprocess environment.",
+      "kind": "capability",
+      "source": "importers of the processtree package outside processtree/: cmd/snapref-release/main.go (CommandContext, CurrentMinimalEnvironment) and cmd/snapref-benchmark/main.go (CommandContext); processtree/LICENSE",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.jsonl-default",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Hot telemetry rotate threshold (default 4MiB; `0` disables)",
+      "kind": "capability",
+      "source": "browser/hotjsonl.go hotJSONLDefaultMax (4 << 20), hotJSONLMaxBytes, rotateJSONLIfNeededLocked (max == 0 returns without rotating)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.supported-versions",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "Only the latest `0.3.x` release receives security fixes.",
+      "kind": "policy",
+      "source": "maintainer policy: SECURITY.md; latest release is tag v0.3.2",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.private-report",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "Send a private report to the repository owner",
+      "kind": "policy",
+      "source": "maintainer policy: SECURITY.md reporting section",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "third-party.every-module",
+      "pages": [
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "text": "SnapRef release archives include the license texts for the Go standard library and every external module compiled into the CLI or its release builder.",
+      "kind": "capability",
+      "source": "cmd/snapref-release/main.go releaseFiles; go test ./cmd/snapref-release -run TestReleaseFilesIncludeRequiredAttribution; go test . -run TestThirdPartyAttributionCoversBuiltPrograms",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "architecture.auto-runtime",
+      "pages": [
+        "docs/ARCHITECTURE.md"
+      ],
+      "text": "`auto` uses only verified managed runtimes or an explicit external path (`SNAPREF_CHROME`, `LaunchOptions.Chrome` or `OpenOptions.ChromePath`).",
+      "kind": "security",
+      "source": "browser/runtime.go ResolveRuntime (auto becomes external only for an explicit path); browser/locate.go chromeOverride (SNAPREF_CHROME, then the NDEV_BROWSER_CHROME alias); browser/cdp.go LaunchOptions.Chrome and browser/launch.go OpenOptions.ChromePath feed RuntimeRequest.ExternalPath; go test ./browser -run 'TestResolveRuntimeUsesExplicitExternalOnly|TestResolveRuntimeFailsClosedWithoutManagedSelection|TestLocateChromeWithoutExplicitOverrideFailsClosed'",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.auto-runtime-no-personal-browser",
+      "pages": [
+        "README.md"
+      ],
+      "text": "`auto` uses only verified managed runtimes (or an explicit external path from `SNAPREF_CHROME`, `LaunchOptions.Chrome` or `OpenOptions.ChromePath`); it never searches or launches the operator's personal browser installation.",
+      "kind": "security",
+      "source": "browser/runtime.go ResolveRuntime (auto becomes external only for an explicit path); browser/locate.go chromeOverride (SNAPREF_CHROME, then the NDEV_BROWSER_CHROME alias); browser/cdp.go LaunchOptions.Chrome and browser/launch.go OpenOptions.ChromePath feed RuntimeRequest.ExternalPath; go test ./browser -run 'TestResolveRuntimeUsesExplicitExternalOnly|TestResolveRuntimeFailsClosedWithoutManagedSelection|TestLocateChromeWithoutExplicitOverrideFailsClosed'; browser/locate.go LocateChrome",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "checklist.sha256sums",
+      "pages": [
+        "RELEASE_CHECKLIST.md"
+      ],
+      "text": "Verify every entry in `SHA256SUMS` against the final archives (done for `v0.2.0-rc.2`; the tags after it have no published archives yet).",
+      "kind": "status",
+      "source": "gh release view v0.2.0-rc.2 (SHA256SUMS and three archives); gh release list (prereleases v0.2.0-rc.1 and v0.2.0-rc.2 only); git tag -l",
+      "verified": "2026-11-30",
+      "recheck_by": "2026-12-30"
+    },
+    {
+      "id": "checklist.published-tags",
+      "pages": [
+        "RELEASE_CHECKLIST.md"
+      ],
+      "text": "Public repo, unsigned tags `v0.2.0-rc.1` through `v0.3.2`, and unsigned GitHub prereleases for `v0.2.0-rc.1` and `v0.2.0-rc.2` exist. The tags from `v0.2.0` on have no GitHub release page. GPG-signed artifacts do not.",
+      "kind": "status",
+      "source": "git tag -l (v0.2.0-rc.1 through v0.3.2); git cat-file -p <tag> (no PGP signature on any tag); gh release list (prereleases v0.2.0-rc.1 and v0.2.0-rc.2 only)",
+      "verified": "2026-11-30",
+      "recheck_by": "2026-12-30"
+    },
+    {
+      "id": "changelog.keep-a-changelog",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "All notable changes follow Keep a Changelog.",
+      "kind": "policy",
+      "source": "maintainer policy: CHANGELOG.md since tag v0.2.0",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "changelog.0-3-2.heading",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "## 0.3.2 - 2026-11-30",
+      "kind": "release",
+      "source": "tag v0.3.2 (annotated 2026-11-30); VERSION; TestReleaseVersionMirrorsCLI",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.reduced-motion",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "`DeviceEmulation.ReducedMotion` (`reduce` or `no-preference`) emulates `prefers-reduced-motion` with the session size, in the same way as `ColorScheme`.",
+      "kind": "release",
+      "source": "tag v0.3.2; browser/emulation.go; go test ./browser -run 'TestReducedMotionPersistsWithTheSessionSpec|TestReducedMotionHoldsBetweenCallsRealChrome'",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.reduced-motion-held",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "It persists, the viewport holder keeps it between calls and repairs a foreign media override",
+      "kind": "release",
+      "source": "tag v0.3.2; browser/emulation_hold.go; go test ./browser -run 'TestHolderRepairsReducedMotionDrift|TestReducedMotionHoldsBetweenCallsRealChrome'",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.one-shot-keeps-session",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "a one-shot capture keeps the session's value unless it names its own",
+      "kind": "release",
+      "source": "tag v0.3.2; browser/remote.go; go test ./browser -run TestReducedMotionPersistsWithTheSessionSpec",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.launch-options",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "`LaunchOptions.ReducedMotion` sets reduced motion for stateless screenshot, eval and fetch before the page loads.",
+      "kind": "release",
+      "source": "tag v0.3.2; browser/cdp.go launchNavigate (callers ScreenshotWithCaptureAndWait, Eval, FetchHTML); go test ./browser -run TestStatelessAndOpenReducedMotionRealChrome",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.open-options",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "`OpenOptions.ReducedMotion` sets it for a new session.",
+      "kind": "release",
+      "source": "tag v0.3.2; browser/launch.go; go test ./browser -run TestStatelessAndOpenReducedMotionRealChrome",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.script-and-mcp",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "The `browserscript` `viewport` step accepts `reduced_motion`. The MCP `browser_viewport` and `browser_screenshot` tools accept a `reduced_motion` parameter.",
+      "kind": "release",
+      "source": "tag v0.3.2; script/plan.go, mcp/tools_extended.go; go test ./script -run TestViewportVerbCarriesReducedMotion; go test ./mcp -run TestViewportAndScreenshotCarryReducedMotion",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.one-media-call",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "A colour scheme and reduced motion go to the browser in one `Emulation.setEmulatedMedia` call, because each call replaces the page's whole feature list. Setting one never clears the other.",
+      "kind": "release",
+      "source": "tag v0.3.2; browser/emulation.go mediaFeatures; go test ./browser -run TestMediaFeaturesTravelTogether",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.media-only-spec",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "A `browser_viewport` call or script `viewport` step that sets only `color_scheme` or `reduced_motion` keeps the session's size and device and changes only that feature.",
+      "kind": "release",
+      "source": "tag v0.3.2; browser/emulation.go withHeldSize; go test ./browser -run TestMediaOnlySpecKeepsTheHeldSize",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.media-only-needs-size",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "Without a session size it now says to set the width and height first.",
+      "kind": "release",
+      "source": "tag v0.3.2; browser/emulation.go withHeldSize; go test ./browser -run TestMediaOnlySpecKeepsTheHeldSize",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.lower-case-scheme",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "A script `viewport` step sends `color_scheme` in lower case, as it is validated.",
+      "kind": "release",
+      "source": "tag v0.3.2; script/runner.go; go test ./script -run TestViewportVerbCarriesReducedMotion",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "changelog.0-3-2.versions-agree",
+      "pages": [
+        "CHANGELOG.md"
+      ],
+      "text": "`snapref version`, `package.json` and `VERSION` report the same version again. At `v0.3.1`, the CLI reported `0.3.0`.",
+      "kind": "release",
+      "source": "tag v0.3.2; git show v0.3.1:cmd/snapref/main.go and v0.3.1:package.json (0.3.0) against v0.3.1:VERSION (0.3.1); go test ./cmd/snapref-release -run TestReleaseVersionMirrorsCLI",
+      "verified": "2026-11-30"
+    },
+    {
+      "id": "checklist.current-tag",
+      "pages": [
+        "RELEASE_CHECKLIST.md"
+      ],
+      "text": "The current tag is `v0.3.2` (2026-11-30).",
+      "kind": "status",
+      "source": "git ls-remote --tags origin v0.3.2; VERSION",
+      "verified": "2026-11-30",
+      "recheck_by": "2026-12-30"
+    },
+    {
+      "id": "checklist.signed-1-0",
+      "pages": [
+        "RELEASE_CHECKLIST.md"
+      ],
+      "text": "Complete the remaining items before a signed 1.0.",
+      "kind": "policy",
+      "source": "maintainer policy: RELEASE_CHECKLIST.md since tag v0.2.0",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "checklist.gitleaks",
+      "pages": [
+        "RELEASE_CHECKLIST.md"
+      ],
+      "text": "Run `gitleaks git . --redact=100 --no-banner` and resolve every finding.",
+      "kind": "security",
+      "source": "gitleaks git . --redact=100 --no-banner (no leaks at tag v0.3.2)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "checklist.license-index",
+      "pages": [
+        "RELEASE_CHECKLIST.md"
+      ],
+      "text": "confirm every compiled module is indexed under `third_party/licenses/`.",
+      "kind": "compatibility",
+      "source": "release_contract_test.go thirdPartyDependencies; go test . -run TestThirdPartyAttributionCoversBuiltPrograms",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "checklist.notice-review",
+      "pages": [
+        "RELEASE_CHECKLIST.md"
+      ],
+      "text": "Review `NOTICE`, `THIRD_PARTY_NOTICES.md`, every bundled license text, and the managed-browser terms.",
+      "kind": "policy",
+      "source": "maintainer review: RELEASE_CHECKLIST.md since tag v0.2.0; go test . -run TestThirdPartyAttributionContract",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "agents.env-names-policy",
+      "pages": [
+        "AGENTS.md"
+      ],
+      "text": "Use `SNAPREF_*` environment variables. Do not add factory-only names to this module.",
+      "kind": "policy",
+      "source": "maintainer policy: AGENTS.md since tag v0.2.0-rc.1",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "agents.runtime-downloads-install-only",
+      "pages": [
+        "AGENTS.md"
+      ],
+      "text": "Runtime downloads happen only through `snapref runtime install`.",
+      "kind": "security",
+      "source": "browser/runtime_install.go InstallRuntime (only caller: cmd/snapref/main.go runtime install); browser/launch.go launch flags --disable-component-update",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "contributing.env-names-policy",
+      "pages": [
+        "CONTRIBUTING.md"
+      ],
+      "text": "Use `SNAPREF_*` environment names. Do not add factory-only names to this module.",
+      "kind": "policy",
+      "source": "maintainer policy: CONTRIBUTING.md since tag v0.2.0-rc.1",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "contributing.runtime-downloads-install-only",
+      "pages": [
+        "CONTRIBUTING.md"
+      ],
+      "text": "Runtime downloads happen only through `snapref runtime install` or `make init`.",
+      "kind": "security",
+      "source": "browser/runtime_install.go InstallRuntime (only caller: cmd/snapref/main.go runtime install); Makefile init target runs snapref runtime install",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.headless-only-user-marker",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Hosts can enforce background browser work with a `~/.config/snapref/headless-only` marker, covering every session root.",
+      "kind": "security",
+      "source": "browser/foreground_policy.go CheckForegroundPolicy; go test ./browser -run TestUserWidePolicySurvivesSessionRootOverride",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.headless-only-cli-mcp",
+      "pages": [
+        "README.md"
+      ],
+      "text": "The marker rejects headed launches and connections to existing headed sessions, including offscreen headed windows. CLI and MCP share this policy.",
+      "kind": "security",
+      "source": "browser/foreground_policy.go CheckForegroundPolicy, called from browser/launch.go, browser/runtime.go ResolveRuntime, browser/remote.go and browser/remote_raw.go; mcp/driver.go NewDriver uses the same browser remote driver; go test ./browser -run TestHeadlessOnlyBlocksLaunchAndAllConnectionPaths",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.screenshot-no-activation",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Current-page screenshots never activate a tab or foreground a window.",
+      "kind": "capability",
+      "source": "browser/remote.go RemoteScreenshotCurrentWithOptions; go test ./browser -run TestScreenshotNeverActivatesTarget",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.mcp-audit-best-effort",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Audit output is best effort; a failed or short write emits a diagnostic on stderr without turning an already completed action into a retryable failure.",
+      "kind": "capability",
+      "source": "mcp/mcp.go server.audit (diagnostic defaults to os.Stderr); go test ./mcp -run TestAuditFailureIsVisibleWithoutChangingSuccessfulActuation",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.core-feature-summary",
+      "pages": [
+        "README.md"
+      ],
+      "text": "SnapRef is a dependency-light, local-first browser automation core for agents: isolated sessions, interactive snapshots with revision-bound executable refs, typed actuation/assertion, scripts, policy-gated MCP, telemetry receipts, and cross-platform lifecycle gates.",
+      "kind": "capability",
+      "source": "go.mod; browser/session.go; browser/snapshot_refs.go ResolveTarget; contract/registry.go; script/runner.go; mcp/policy.go; browser/telemetry_contract.go and schemas/telemetry-v3.schema.json; .github/workflows/ci.yml (ubuntu and macos tests, Windows compile)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.current-unsigned-release",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Tagged `v0.3.2` is the current unsigned release.",
+      "kind": "status",
+      "source": "tag v0.3.2 (annotated, no signature; newest tag); VERSION; git cat-file -p v0.3.2",
+      "verified": "2026-11-30",
+      "recheck_by": "2026-12-30"
+    },
+    {
+      "id": "readme.self-test-actions",
+      "pages": [
+        "README.md"
+      ],
+      "text": "It clicks three controls and selects one option by visible label.",
+      "kind": "capability",
+      "source": "cmd/snapref/main.go selfTest (clicks Hydrated, Shadow and Frame actions, then selects Team plan by label)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.make-init-two-installs",
+      "pages": [
+        "README.md"
+      ],
+      "text": "In a source checkout, `make init` runs the same two runtime installs.",
+      "kind": "capability",
+      "source": "Makefile init target (runtime install for chrome-for-testing and headless-shell, channel stable)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.status-unsigned-release",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Status: unsigned release `v0.3.2` at https://github.com/nstranquist/snapref. Wedge `demo` receipts ship in that tag.",
+      "kind": "status",
+      "source": "tag v0.3.2 (annotated, no signature); cmd/snapref/demo.go demoCommand at tag v0.3.2",
+      "verified": "2026-11-30",
+      "recheck_by": "2026-12-30"
+    },
+    {
+      "id": "readme.skill-commands-generic-only",
+      "pages": [
+        "README.md"
+      ],
+      "text": "The standalone `skill` and `job-posting` commands emit generic typed extraction only. Host-specific product handoffs are outside this module.",
+      "kind": "capability",
+      "source": "cmd/snapref/main.go extractSkill; browser/skills/skills.go and browser/skills/job_posting.go",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.two-wedge-receipts",
+      "pages": [
+        "README.md"
+      ],
+      "text": "These two receipts are the public wedge.",
+      "kind": "capability",
+      "source": "cmd/snapref/demo.go demoCommand (mcp-policy and ref-integrity)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.headless-shell-acceptance",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Ordinary headless work uses Headless Shell only after an exact-version local acceptance benchmark passes; otherwise it uses managed Chrome for Testing.",
+      "kind": "capability",
+      "source": "browser/runtime.go ResolveRuntime and headlessShellAccepted; go test ./browser -run 'TestHeadlessShellAcceptanceMustMatchVersionsAndThresholds|TestResolveRuntimeAutoRoutesVersionMatchedManagedCapabilities'",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.runtime-install-only-downloader",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Runtime installation is explicit and is the only browser command that downloads.",
+      "kind": "security",
+      "source": "browser/runtime_install.go InstallRuntime (only caller: cmd/snapref/main.go runtime install); cmd/snapref/main.go runtimeHelpText",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.idle-lease",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Named CLI sessions have a crash-safe 10-minute idle lease; every browser operation renews it.",
+      "kind": "capability",
+      "source": "cmd/snapref/idle.go defaultSnapRefIdleTimeout and startSnapRefIdleWatchdog (detached watchdog); browser/driver.go remoteDriver.session TouchSession; go test ./browser -run TestRemoteDriverRenewsLeaseAfterOperation",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.keep-alive-advice",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Use `--idle-timeout` (or `SNAPREF_BROWSER_IDLE_TIMEOUT`) for a longer bounded workflow and `--keep-alive` only when persistence is intentional.",
+      "kind": "wording",
+      "source": "not a claim: usage advice on when to pass --keep-alive; the flags exist in cmd/snapref/main.go openHelpText",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.idle-expiry-keeps-profile",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Idle expiry retains the named profile for cookie/state reuse; `snapref gc` previews stale dead sessions and profiles, and `snapref gc --apply` reclaims them.",
+      "kind": "capability",
+      "source": "cmd/snapref/idle.go openManagedSnapRefSession (SetSessionIdlePolicy purge=false) and gcSessionState; browser/session.go ExpireIdleSession (PurgeOnExpiry)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.verify-release-repro",
+      "pages": [
+        "README.md"
+      ],
+      "text": "`make verify-release` also builds the release artifacts twice. It requires that every artifact is byte-identical across both builds.",
+      "kind": "capability",
+      "source": "Makefile verify-release and release-repro targets; cmd/snapref-release/main.go verifyReproducibleRelease and compareReleaseDirs",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.release-offline-build",
+      "pages": [
+        "README.md"
+      ],
+      "text": "The artifact builder uses only the local module cache. It disables dependency downloads, workspace overrides, user Go settings, and automatic toolchain downloads.",
+      "kind": "security",
+      "source": "cmd/snapref-release/main.go releaseGoEnvironment (GOPROXY=off, GOWORK=off, GOENV=off, GOTOOLCHAIN=local) and build (-mod=readonly)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.release-staging-scope",
+      "pages": [
+        "README.md"
+      ],
+      "text": "The release command builds all files in a sibling staging directory. It changes only the named archives and `SHA256SUMS` in an existing output directory.",
+      "kind": "capability",
+      "source": "cmd/snapref-release/main.go releaseArtifacts and publishReleaseWithRename; go test ./cmd/snapref-release -run TestReleaseArtifactsPreserveUnrelatedOutputAndAreReproducible",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.release-recovery-retained",
+      "pages": [
+        "README.md"
+      ],
+      "text": "If restoration fails after a publication error, the command prints and keeps the recovery staging directory. Do not delete that directory until you restore or copy the retained artifacts.",
+      "kind": "capability",
+      "source": "cmd/snapref-release/main.go releaseArtifacts (recovery files preserved at <stage>); go test ./cmd/snapref-release -run TestPublishReleasePreservesRecoveryFilesWhenRollbackFails",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.extraction-digest",
+      "pages": [
+        "README.md"
+      ],
+      "text": "`EXTRACTION.json` pins a digest of every shared source path, canonical regular file mode, and file byte.",
+      "kind": "capability",
+      "source": "extraction_contract_test.go TestExtractionContract and sharedSourceDigest; EXTRACTION.json algorithm",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.release-schemas",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Version 2 schemas remain available for historical records. Each release archive includes all four schemas and `docs/VERSIONING.md`.",
+      "kind": "compatibility",
+      "source": "schemas/ (telemetry and script-run v2 and v3); cmd/snapref-release/main.go releaseFiles; go test ./cmd/snapref-release -run TestReleaseArchivesIncludeCurrentAndHistoricalSchemas",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.ref-transition-wait",
+      "pages": [
+        "README.md"
+      ],
+      "text": "A ref can wait up to one second only while the page URL, snapshot mapping, selector, context, and fingerprint stay unchanged during a UI transition.",
+      "kind": "capability",
+      "source": "browser/snapshot_refs.go ResolveTarget (snapshotRefTransitionGrace = 1s); go test ./browser -run 'TestExecutableSnapshotRefRetriesSameFingerprintDuringTransition|TestExecutableSnapshotRefFailsClosedAfterNavigationToIdenticalControl'",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.config-snapref-home",
+      "pages": [
+        "README.md"
+      ],
+      "text": "`SNAPREF_HOME` | Session, profile, recording, and telemetry root (default `~/.snapref/browser`)",
+      "kind": "capability",
+      "source": "browser/session.go SessionRoot, sessionsDir and profilesDir; browser/screencast.go recordings dir; browser/inspect.go CommandEventLogPath",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.config-snapref-chrome",
+      "pages": [
+        "README.md"
+      ],
+      "text": "`SNAPREF_CHROME` | Explicit external Chromium path; never a personal-browser search",
+      "kind": "security",
+      "source": "browser/locate.go LocateChrome and chromeOverride; browser/runtime.go resolveExternalRuntime",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.runtime-install-only-download-command",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Runtime install is the only command that downloads.",
+      "kind": "security",
+      "source": "browser/runtime_install.go InstallRuntime (only caller: cmd/snapref/main.go runtime install); cmd/snapref/main.go runtimeHelpText",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.troubleshoot-idle-expiry",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Session missing after idle: named sessions expire after 10 minutes; the profile remains until `close --purge-profile` or `gc --apply`.",
+      "kind": "capability",
+      "source": "cmd/snapref/idle.go defaultSnapRefIdleTimeout, openManagedSnapRefSession (purge=false) and gcSessionState; browser/session.go ExpireIdleSession",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.license-apache",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Apache-2.0.",
+      "kind": "status",
+      "source": "LICENSE (Apache License 2.0); NOTICE",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.failure-telemetry-heading",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Failure telemetry",
+      "kind": "wording",
+      "source": "not a claim: section heading that names the topic of the section below",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.telemetry-schema-v3",
+      "pages": [
+        "README.md"
+      ],
+      "text": "Command events use schema version 3.",
+      "kind": "compatibility",
+      "source": "browser/telemetry_contract.go BrowserTelemetrySchemaVersion; browser/inspect.go AppendEvent; schemas/telemetry-v3.schema.json",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "readme.stateless-cohort-health-gate",
+      "pages": [
+        "README.md"
+      ],
+      "text": "The historical totals and the 6% health gate keep their original denominator.",
+      "kind": "capability",
+      "source": "browser/stats.go ReadStats (stateless-v1 cohort counted apart) and DefaultRatchetMaxErrorRatePct; go test ./browser -run TestTelemetryStatelessCohortPreservesHistoricalRate",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.supported-versions-heading",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "Supported versions",
+      "kind": "wording",
+      "source": "not a claim: section heading; the supported-release statement is the paragraph under it",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.smallest-safe-reproduction",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "the smallest safe reproduction;",
+      "kind": "wording",
+      "source": "not a claim: tells a reporter what to include; states no property of SnapRef",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.acknowledgement-window",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "Expect an acknowledgement within seven days.",
+      "kind": "policy",
+      "source": "maintainer policy: SECURITY.md since tag v0.2.0-rc.1",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.coordinated-disclosure",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "Publication and disclosure timing will be coordinated after a fix and regression test exist.",
+      "kind": "policy",
+      "source": "maintainer policy: SECURITY.md since tag v0.2.0-rc.1",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.runtime-install-bounds",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "Runtime installation is explicit, HTTPS-only, official-host allowlisted, size/deadline bounded, traversal-safe, version-probed, locally digested, and atomically promoted. Local SHA-256 records are not publisher signatures.",
+      "kind": "security",
+      "source": "browser/runtime_install.go defaultRuntimeDownloadSource, validateRuntimeURL, fetchRuntimeBytes, downloadRuntimeArchive, extractRuntimeZip, installRuntimeForPlatform (probeRuntimeVersion, fileSHA256), promoteRuntimeDirectory; cmd/snapref/main.go `runtime install` is the only InstallRuntime caller; go test ./browser -run 'TestRuntimeDownloadRejectsUntrustedAndOversizedMetadata|TestExtractRuntimeZipRejectsTraversalAndSymlink|TestInstallRuntimeStableIsVerifiedAtomicAndIdempotent|TestPromoteRuntimeDirectoryRestoresPriorRuntimeOnFailure'",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.idle-watchdog-keep-alive",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "Standalone CLI sessions default to a detached idle watchdog. Keep-alive is an explicit, visible policy rather than an accidental zero-duration lease.",
+      "kind": "security",
+      "source": "cmd/snapref/main.go open (--keep-alive and --idle-timeout are exclusive); cmd/snapref/idle.go defaultSnapRefIdleTimeout, openManagedSnapRefSession, startSnapRefIdleWatchdog (ConfigureDetachedProcess); browser/idle_watch.go ValidateManagedIdleTimeout; browser/session.go SetSessionKeepAlive (lifecycle_policy keep_alive); go test ./browser -run TestValidateManagedIdleTimeoutProtectsNormalOperations",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.select-visible-label",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "Select actuation accepts one enabled visible label. It does not accept hidden option values, and telemetry retains only the label byte count.",
+      "kind": "security",
+      "source": "browser/select.go selectElementJS (matches option.label, rejects disabled and duplicate matches, never reads option.value); mcp/mcp.go browser_select (option_bytes) and mcp/audit_detail.go auditDetail; script/telemetry.go Step (no option field); go test ./mcp -run TestSelectIsDriveGatedAndRedactsTheOptionLabelFromAudit",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.shadow-frame-boundary",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "Open shadow roots and same-origin frames are supported. Closed shadow roots and cross-origin frame contents are deliberately outside the page-script inventory boundary.",
+      "kind": "security",
+      "source": "browser/snapshot.go snapshot inventory script (walks element.shadowRoot, which is null for closed roots, and frame contentDocument, counting unreadable frames as cross_origin_frames); go test ./browser -run TestSnapshotDiscoversAndActsInsideShadowRootsAndFrames (needs a managed Chrome for Testing runtime)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.release-staging",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "The release command stages all artifacts before publication. A build failure does not change the selected output directory.",
+      "kind": "security",
+      "source": "cmd/snapref-release/main.go releaseArtifacts (builds into a sibling staging directory, then publishRelease); go test ./cmd/snapref-release -run TestReleaseArtifactsLeaveOutputUntouchedWhenBuildFails",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "security.release-output-preservation",
+      "pages": [
+        "SECURITY.md"
+      ],
+      "text": "Existing output directories retain unrelated entries. SnapRef replaces only named regular artifacts and restores prior artifacts after a failed publication step.",
+      "kind": "security",
+      "source": "cmd/snapref-release/main.go publishReleaseWithRename, restoreRelease; go test ./cmd/snapref-release -run 'TestReleaseArtifactsPreserveUnrelatedOutputAndAreReproducible|TestReleaseArtifactsRejectNonRegularManagedDestination|TestPublishReleasePreservesRecoveryFilesWhenRollbackFails'",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "versioning.semver",
+      "pages": [
+        "docs/VERSIONING.md"
+      ],
+      "text": "SnapRef uses Semantic Versioning 2.0.0 for the Go packages, CLI, and npm metadata.",
+      "kind": "policy",
+      "source": "cmd/snapref-release/main.go validateSemanticVersion, validateReleaseVersion (VERSION, package.json version and cmd/snapref version constant must match); go test ./cmd/snapref-release -run TestReleaseVersionMirrorsCLI",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "versioning.pre-1-breaking-minor",
+      "pages": [
+        "docs/VERSIONING.md"
+      ],
+      "text": "While SnapRef remains below 1.0, a reviewed breaking change requires a minor bump.",
+      "kind": "policy",
+      "source": "maintainer policy: docs/VERSIONING.md since tag v0.2.0-rc.1; VERSION is below 1.0",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "versioning.old-readers-one-minor",
+      "pages": [
+        "docs/VERSIONING.md"
+      ],
+      "text": "Old readers remain supported for at least one minor release.",
+      "kind": "policy",
+      "source": "maintainer policy: docs/VERSIONING.md since tag v0.2.0-rc.1; cmd/snapref-release/main.go releaseFiles keeps the v2 schemas",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "versioning.schema-v3-command-fields",
+      "pages": [
+        "docs/VERSIONING.md"
+      ],
+      "text": "3. The version 3 observer command adds bounded `reason_code`, `cohort`, and `run_kind` fields.",
+      "kind": "compatibility",
+      "source": "browser/telemetry_contract.go BrowserTelemetrySchemaVersion; browser/inspect.go ObserverCommand; script/runner.go Result.SchemaVersion; schemas/telemetry-v3.schema.json (reason_code enum); go test ./script -run TestScriptTelemetryRejectsArbitraryReasonText",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "versioning.v2-schemas-in-archives",
+      "pages": [
+        "docs/VERSIONING.md"
+      ],
+      "text": "Version 2 schemas remain in release archives so consumers can validate historical records without rewriting them.",
+      "kind": "compatibility",
+      "source": "cmd/snapref-release/main.go releaseFiles (schemas/script-run-v2.schema.json, schemas/telemetry-v2.schema.json); go test ./cmd/snapref-release -run TestReleaseArchivesIncludeCurrentAndHistoricalSchemas",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "versioning.step-error-text-not-stored",
+      "pages": [
+        "docs/VERSIONING.md"
+      ],
+      "text": "Event logs and persisted run manifests omit raw step error text; immediate command output retains the full diagnostic. Existing stored rows are unchanged.",
+      "kind": "security",
+      "source": "script/redact.go redactReportForManifest; script/telemetry.go Step and Finish (no error text); script/runner.go RunOptions.Sink (full live result); browser/hotjsonl.go append-only event log; go test ./script -run TestScriptTypedFailuresKeepSafeCausesWithoutPersistingPageText",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "versioning.build-version-fallback",
+      "pages": [
+        "docs/VERSIONING.md"
+      ],
+      "text": "Telemetry `build_version` uses a module version or Go VCS revision when present. Reproducible builds without a VCS stamp fall back to the embedded source revision, then `sha256:` plus the first twelve source-digest characters. Only builds with no source identity use `dev`.",
+      "kind": "capability",
+      "source": "browser/telemetry_contract.go browserBuildVersion; go test ./browser -run TestBrowserBuildVersionPreservesSourceIdentityWithoutVCSStamp",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "versioning.ref-prefix-minor-only",
+      "pages": [
+        "docs/VERSIONING.md"
+      ],
+      "text": "Their text format can gain a new prefix only in a minor release.",
+      "kind": "policy",
+      "source": "maintainer policy: docs/VERSIONING.md since tag v0.2.0-rc.1",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "versioning.refs-latest-inventory-only",
+      "pages": [
+        "docs/VERSIONING.md"
+      ],
+      "text": "Previously issued refs are valid only for the latest inventory and live fingerprint by design.",
+      "kind": "security",
+      "source": "browser/snapshot_refs.go ResolveTarget (revision must equal the latest stored revision; live fingerprint must match); go test ./browser -run 'TestResolveTargetPreservesSelectorsAndRejectsMalformedRef|TestExecutableSnapshotRefRunsAndSupersededRefIsRejected|TestExecutableSnapshotRefRejectsFingerprintChangeWithoutNewSnapshot'",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "architecture.browser-package-scope",
+      "pages": [
+        "docs/ARCHITECTURE.md"
+      ],
+      "text": "Sessions, CDP transport, snapshots, revision-bound refs, actionability, managed runtimes, recordings, telemetry",
+      "kind": "capability",
+      "source": "browser/session.go, browser/cdp.go, browser/snapshot.go, browser/snapshot_refs.go, browser/actionability.go, browser/runtime.go, browser/screencast.go, browser/telemetry_contract.go",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "architecture.select-label-not-in-telemetry",
+      "pages": [
+        "docs/ARCHITECTURE.md"
+      ],
+      "text": "The option label is not retained in CLI, MCP, or command telemetry.",
+      "kind": "security",
+      "source": "mcp/mcp.go browser_select (records option_bytes only) and mcp/audit_detail.go auditDetail; script/telemetry.go Step (no option field); cmd/snapref/main.go exec select writes no telemetry; go test ./mcp -run TestSelectIsDriveGatedAndRedactsTheOptionLabelFromAudit",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "architecture.override-lives-with-connection",
+      "pages": [
+        "docs/ARCHITECTURE.md"
+      ],
+      "text": "The browser keeps a device override only while the DevTools connection that set it is open, and closing that connection clears it for the page.",
+      "kind": "compatibility",
+      "source": "browser/emulation_hold.go (holder design comment and RunHoldViewport); go test ./browser -run TestViewportHoldsBetweenCallsRealChrome (needs a managed Chrome for Testing runtime)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "architecture.no-launcher-per-call-apply",
+      "pages": [
+        "docs/ARCHITECTURE.md"
+      ],
+      "text": "Without a launcher, each connection re-applies the override for its own lifetime only.",
+      "kind": "capability",
+      "source": "browser/emulation.go RemoteSetDeviceEmulation (falls back to rawApplyEmulation when EmulationHolderLauncher is nil); browser/remote_raw.go dialFirstPage (re-applies the persisted override per connection); browser/emulation_hold.go EmulationHolderLauncher",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "architecture.eval-awaits-promise",
+      "pages": [
+        "docs/ARCHITECTURE.md"
+      ],
+      "text": "Every eval path awaits a returned Promise and returns the value by value.",
+      "kind": "capability",
+      "source": "browser/cdp.go Eval; browser/remote.go EvaluateOn, RemoteEval, EvalInTarget; browser/remote_raw.go rawEvalValue, rawEvalIntoTarget; browser/extension.go runEvalPromise (awaitPromise and returnByValue on each)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "notices.page-title",
+      "pages": [
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "text": "Third-party notices",
+      "kind": "wording",
+      "source": "not a claim: page title; names the subject of the page",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "notices.go-json-experiment-bsd3",
+      "pages": [
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "text": "`github.com/go-json-experiment/json` `v0.0.0-20260214004413-d219187c3433` — BSD-3-Clause;",
+      "kind": "compatibility",
+      "source": "go.mod require github.com/go-json-experiment/json v0.0.0-20260214004413-d219187c3433; third_party/licenses/github.com/go-json-experiment/json/LICENSE",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "notices.starlark-bsd3",
+      "pages": [
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "text": "`go.starlark.net` `v0.0.0-20260613233743-8ba36ccb83fb` — BSD-3-Clause;",
+      "kind": "compatibility",
+      "source": "go.mod require go.starlark.net v0.0.0-20260613233743-8ba36ccb83fb; third_party/licenses/go.starlark.net/LICENSE",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "notices.yaml-mit-apache",
+      "pages": [
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "text": "`go.yaml.in/yaml/v3` `v3.0.4` — MIT and Apache-2.0;",
+      "kind": "compatibility",
+      "source": "go.mod require go.yaml.in/yaml/v3 v3.0.4; third_party/licenses/go.yaml.in/yaml/v3/LICENSE and NOTICE",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "notices.x-sys-bsd3",
+      "pages": [
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "text": "`golang.org/x/sys` `v0.47.0` — BSD-3-Clause, with its patent grant included;",
+      "kind": "compatibility",
+      "source": "go.mod require golang.org/x/sys v0.47.0; third_party/licenses/golang.org/x/sys/LICENSE and PATENTS",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "notices.x-image-bsd3",
+      "pages": [
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "text": "`golang.org/x/image` `v0.39.0` — BSD-3-Clause, with its patent grant included;",
+      "kind": "compatibility",
+      "source": "go.mod require golang.org/x/image v0.39.0; third_party/licenses/golang.org/x/image/LICENSE and PATENTS",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "notices.x-text-bsd3",
+      "pages": [
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "text": "`golang.org/x/text` `v0.36.0` — BSD-3-Clause, with its patent grant included;",
+      "kind": "compatibility",
+      "source": "go.mod require golang.org/x/text v0.36.0 // indirect; third_party/licenses/golang.org/x/text/LICENSE and PATENTS",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "notices.go-stdlib-bsd3",
+      "pages": [
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "text": "the Go standard library — BSD-3-Clause, with its patent grant included.",
+      "kind": "compatibility",
+      "source": "third_party/licenses/go/LICENSE and PATENTS; go.mod go 1.26",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "benchmark.runtime-cost-method",
+      "pages": [
+        "benchmark/README.md"
+      ],
+      "text": "For each provider (SnapRef headless-shell, SnapRef chrome-for-testing and agent-browser), each run opens a fresh session on a local fixture, takes a snapshot and three screenshots, idles 10 s, and closes. The receipt records: startup, screenshot and close time; process count, resident memory and CPU while active and while idle; the time until every session process exits (`drain_ms`) and what is still alive 30 s after close; whether any session process registered as a Foreground app or the front app changed; whether the screenshot reproduced the fixture's four colours exactly; disk use; and the newest available version. The host's 1-minute load is stored with every run, and providers alternate run by run, because other work moves the numbers.",
+      "kind": "capability",
+      "source": "cmd/snapref-runtime-cost/main.go main (provider order and alternation), measure (three screenshots, 10 s idle, 30 s drain cap, registeredForeground, frontApp), quadrants (four colours), load1, duMB, latestChromeForTesting",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "examples.ref-bound-to-inventory",
+      "pages": [
+        "examples/ref-integrity/README.md"
+      ],
+      "text": "A `sr-…` ref is executable only for the inventory it was captured against.",
+      "kind": "security",
+      "source": "browser/snapshot_refs.go ResolveTarget; cmd/snapref/demo.go runRefIntegrityDemo; go test ./browser -run TestExecutableSnapshotRefRunsAndSupersededRefIsRejected (needs a managed Chrome for Testing runtime)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "browser-readme.package-telemetry-findings-skills",
+      "pages": [
+        "browser/README.md"
+      ],
+      "text": "screencasts, lifecycle locks, telemetry, findings, and local skills.",
+      "kind": "capability",
+      "source": "browser/screencast.go RunScreencast; browser/session_lock.go acquireSessionLifecycleLock; browser/telemetry_backend.go SetTelemetryStore and browser/telemetry_contract.go; browser/findings.go AppendFinding; browser/skills (subpackage)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "browser-readme.auto-no-personal-browser",
+      "pages": [
+        "browser/README.md"
+      ],
+      "text": "`auto` never searches personal browser installations;",
+      "kind": "security",
+      "source": "browser/runtime.go ResolveRuntime (auto resolves only an explicit path, SNAPREF_CHROME/NDEV_BROWSER_CHROME, or a managed selection); browser/locate.go LocateChrome; browser/runtime_test.go TestResolveRuntimeFailsClosedWithoutManagedSelection, TestResolveRuntimeUsesExplicitExternalOnly",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "browser-readme.install-only-download",
+      "pages": [
+        "browser/README.md"
+      ],
+      "text": "`snapref runtime install` is the only runtime-download surface;",
+      "kind": "security",
+      "source": "browser/runtime_install.go InstallRuntime is the only caller of downloadRuntimeArchive; cmd/snapref/main.go runtimeCommand case install is the only caller of InstallRuntime (git grep 'InstallRuntime(')",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "browser-readme.manifest-sha256-not-signatures",
+      "pages": [
+        "browser/README.md"
+      ],
+      "text": "Manifests contain locally observed archive and executable SHA-256 values; those are integrity records, not publisher signatures.",
+      "kind": "security",
+      "source": "browser/runtime.go RuntimeManifest archive_sha256 and binary_sha256, verifyInstalledRuntime; browser/runtime_install.go downloadRuntimeArchive hashes the downloaded bytes (no signature check)",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "browser-readme.no-implicit-runtime-download",
+      "pages": [
+        "browser/README.md"
+      ],
+      "text": "Normal launch, skill, script, MCP, and self-test operations never download or update a runtime.",
+      "kind": "security",
+      "source": "browser/runtime.go ResolveRuntime reads selections and manifests only; browser/runtime_install.go InstallRuntime and selectInstalledRuntime are the only download and selection writers; cmd/snapref/main.go runtimeCommand install is their only entry point",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "browser-readme.snapshot-readiness",
+      "pages": [
+        "browser/README.md"
+      ],
+      "text": "Snapshots retry an initially empty interactive inventory for 750ms. A known SPA should additionally pass a readiness selector; `Settle` requires two equal, non-empty inventories.",
+      "kind": "capability",
+      "source": "browser/snapshot.go defaultSnapshotEmptyWait, RemoteSnapshot (ready_by stable needs a repeated non-empty revision), SnapshotOptions.Settle; browser/snapshot_test.go TestSnapshotAdaptivelyWaitsForHydratedInventory, TestSnapshotWaitForSelectorAndSettle",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "browser-readme.ref-recheck-and-grace",
+      "pages": [
+        "browser/README.md"
+      ],
+      "text": "A new snapshot supersedes prior refs, and every action rechecks the target's live fingerprint. A ref can wait up to one second only while its page URL, snapshot mapping, selector, root context, and fingerprint stay unchanged during a UI transition.",
+      "kind": "security",
+      "source": "browser/snapshot_refs.go ResolveTarget, snapshotRefTransitionGrace; browser/driver.go remoteDriver actions and browser/select.go call ResolveTarget; browser/snapshot_refs_retry_test.go TestExecutableSnapshotRefRetriesSameFingerprintDuringTransition; browser/snapshot_test.go TestExecutableSnapshotRefRunsAndSupersededRefIsRejected",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "browser-readme.ref-never-relocates",
+      "pages": [
+        "browser/README.md"
+      ],
+      "text": "SnapRef never relocates a changed or ambiguous ref.",
+      "kind": "security",
+      "source": "browser/snapshot_refs.go ResolveTarget (multiple live matches and a changed fingerprint return ErrStaleSnapshotRef); browser/snapshot_test.go TestExecutableSnapshotRefRejectsFingerprintChangeWithoutNewSnapshot",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "browser-readme.screenshot-two-contracts",
+      "pages": [
+        "browser/README.md"
+      ],
+      "text": "Persistent-session screenshots have two distinct contracts. Viewport capture reads the current CSS visual viewport from CDP layout metrics. Full-page capture uses the content metrics and an explicit compositor clip, so the PNG includes the entire scroll height from header through footer.",
+      "kind": "capability",
+      "source": "browser/remote.go captureCurrentScreenshot, screenshotCaptureParams; browser/remote_screenshot_test.go TestScreenshotCaptureParamsViewportUsesCSSClip, TestScreenshotCaptureParamsFullPageUsesContentClip, TestFullPageCaptureStartsAtTopRealChrome",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "browser-readme.screenshot-css-pixels",
+      "pages": [
+        "browser/README.md"
+      ],
+      "text": "Both modes use CSS-pixel clips, so a declared 1440×1000 viewport produces a 1440×1000 PNG even on a 2× display.",
+      "kind": "capability",
+      "source": "browser/remote.go screenshotCaptureParams (clip scale 1); browser/emulation.go DeviceEmulation.metricsParams (deviceScaleFactor defaults to 1); script/runtime_consumer.go RunRuntimeConsumerSmoke asserts an 800x600 viewport gives an 800x600 PNG",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "skill-helpers.prelude-every-js",
+      "pages": [
+        "browser/skills/defaults/_helpers/README.md"
+      ],
+      "text": "`RunExtractor` reads every `*.js` under `<root>/_helpers/` (alphabetical order) and prepends them into the extractor's scope before evaluation. Each file should declare top-level `function` (or `const` / `let`) bindings; they become visible to every domain's `extract-*.js`.",
+      "kind": "capability",
+      "source": "browser/skills/skills.go RunExtractor, helperPrelude (sorted *.js, wrapped in one IIFE with the extractor); browser/skills/skills_test.go TestRunExtractorPrependsHelpers, TestRunExtractorWithoutHelpersUnwrapped",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "skill-helpers.step-1",
+      "pages": [
+        "browser/skills/defaults/_helpers/README.md"
+      ],
+      "text": "1. Drop a `.js` file here.",
+      "kind": "wording",
+      "source": "not a claim: ordered-list step number in a how-to procedure",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "skill-helpers.step-2",
+      "pages": [
+        "browser/skills/defaults/_helpers/README.md"
+      ],
+      "text": "2. Use top-level `function name() { … }` declarations.",
+      "kind": "wording",
+      "source": "not a claim: ordered-list step number in a how-to procedure",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "skill-helpers.no-rebuild",
+      "pages": [
+        "browser/skills/defaults/_helpers/README.md"
+      ],
+      "text": "3. Re-run any extractor that uses the helper; no SnapRef rebuild is needed.",
+      "kind": "capability",
+      "source": "browser/skills/skills.go helperPrelude reads <root>/_helpers from disk on every RunExtractor call; browser/skills/defaults_embed.go EnsureSeeded never overwrites files in the skills root",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "skill-helpers.rationale-counterfactual",
+      "pages": [
+        "browser/skills/defaults/_helpers/README.md"
+      ],
+      "text": "Without auto-prepend, every domain extractor has to redefine its own `firstText`/`parseCount`/etc. inline",
+      "kind": "wording",
+      "source": "not a claim: counterfactual design rationale for the helper prelude, not a statement of product behaviour",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    },
+    {
+      "id": "skill-tiktok.like-comment-share-fields",
+      "pages": [
+        "browser/skills/defaults/tiktok/README.md"
+      ],
+      "text": "TikTok — like/comment/share extraction",
+      "kind": "capability",
+      "source": "browser/skills/defaults/tiktok/extract.js returns handle, likes, comments and shares; browser/skills/social.go ExtractSocial",
+      "verified": "2026-11-30",
+      "recheck_by": "2027-05-29"
+    }
+  ]
+}

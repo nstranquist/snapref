@@ -104,12 +104,13 @@ snapref close demo --purge-profile
 ```
 
 Headless is the default. `auto` uses only verified managed runtimes (or an
-explicit `SNAPREF_CHROME` external override); it never searches or launches
-the operator's personal browser installation. Headful and unpacked-extension
-work routes to Chrome for Testing. Ordinary headless work uses Headless Shell
-only after an exact-version local acceptance benchmark passes; otherwise it
-uses managed Chrome for Testing. Runtime installation is explicit and is the
-only browser command that downloads.
+explicit external path from `SNAPREF_CHROME`, `LaunchOptions.Chrome` or
+`OpenOptions.ChromePath`); it never searches or launches the operator's
+personal browser installation. Headful and unpacked-extension work routes to
+Chrome for Testing. Ordinary headless work uses Headless Shell only after an
+exact-version local acceptance benchmark passes; otherwise it uses managed
+Chrome for Testing. Runtime installation is explicit and is the only browser
+command that downloads.
 
 Named CLI sessions have a crash-safe 10-minute idle
 lease; every browser operation renews it. Use `--idle-timeout` (or
@@ -121,9 +122,9 @@ acting. Use the newest ref. MCP drive, host-read, host-write, and origin grants
 are separate `SNAPREF_MCP_*` authorities.
 
 `select` matches exactly one enabled option by normalized visible label. It
-does not accept an opaque option value. CLI, MCP, and command telemetry record
-only the label byte count. YAML and JSON use `verb: select` with `option:`;
-Starlark uses `select_option(selector, option)`.
+does not accept an opaque option value. Telemetry does not record the option
+label. The MCP audit records only its byte count. YAML and JSON use
+`verb: select` with `option:`; Starlark uses `select_option(selector, option)`.
 
 Screenshots are full-page by default. YAML/JSON playbooks can declare
 `screenshot_mode: full-page` for archival evidence or
@@ -202,8 +203,9 @@ SnapRef is a local engine, not a hosted browser fleet.
 - `mcp` is a policy-gated stdio server. Drive, host-read, host-write, and
   origin grants are separate authorities.
 - `cmd/snapref` is the standalone CLI. Host adapters live outside this module.
-- `processtree` is a vendored MIT copy used only for bounded subprocess
-  cancellation in release and benchmark tools.
+- `processtree` is a vendored MIT copy used only in the release and benchmark
+  tools: both use it for bounded subprocess cancellation, and the release tool
+  also uses it for a minimal subprocess environment.
 
 See `docs/ARCHITECTURE.md`.
 
@@ -234,7 +236,7 @@ host-read, host-write, and origin grants are separate explicit authorities.
 | `SNAPREF_SKILLS` | Skill directory (default `~/.snapref/skills`) |
 | `SNAPREF_CHROME` | Explicit external Chromium path; never a personal-browser search |
 | `SNAPREF_BROWSER_IDLE_TIMEOUT` | Named-session idle lease (default `10m`) |
-| `SNAPREF_JSONL_MAX_BYTES` | Hot telemetry rotate threshold (default 64KiB; `0` disables) |
+| `SNAPREF_JSONL_MAX_BYTES` | Hot telemetry rotate threshold (default 4MiB; `0` disables) |
 | `NDEV_JSONL_MAX_BYTES` | Compatibility alias for `SNAPREF_JSONL_MAX_BYTES` (host adapters) |
 | `SNAPREF_MCP_ALLOW_DRIVE` | MCP actuation |
 | `SNAPREF_MCP_ALLOW_HOST_READ` | MCP caller-selected playbook reads |

@@ -28,3 +28,13 @@ Rules:
   session recordings.
 
 Report security issues through [SECURITY.md](SECURITY.md), not a public issue.
+
+## Public text
+
+This repository is public. A change to a Markdown file must keep
+`make content-gate` passing. Register each new claim (a number, a status word,
+a promise, a comparison or a statement about data) in `docs/claims.json` with
+its source, the date you checked it and a check-again date. Run
+`go run ./cmd/snapref-content-gate check` to see what is missing. The
+maintainer runs `make public-gate` before each push or tag. It also scans the
+tree and the history since the previous tag for private names.

@@ -96,3 +96,32 @@ jobs:
             | tar -xz -C /tmp gitleaks
       - name: Secret scan
         run: /tmp/gitleaks git . --redact --no-banner
+
+  public-hygiene:
+    name: public hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Private-name scan
+        # The patterns are private, so they come from a repository secret.
+        # A pull request from a fork cannot read it; the push to main runs
+        # the scan.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUBLIC_CHECK_PATTERNS: ${{ secrets.PUBLIC_CHECK_PATTERNS }}
+        run: |
+          if [ -z "$PUBLIC_CHECK_PATTERNS" ]; then
+            if [ "$EVENT_NAME" = pull_request ]; then
+              echo "::notice::PUBLIC_CHECK_PATTERNS is not available to this pull request; the push to main runs the scan"
+              exit 0
+            fi
+            echo "::error::secret PUBLIC_CHECK_PATTERNS is not set; this public repository fails CI without the private-name check"
+            exit 1
+          fi
+          patterns="$RUNNER_TEMP/public-check-patterns.txt"
+          printf '%s\n' "$PUBLIC_CHECK_PATTERNS" > "$patterns"
+          NICOS_PUBLIC_CHECK_PATTERNS="$patterns" perl scripts/public-hygiene-scan release HEAD

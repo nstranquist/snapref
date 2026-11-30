@@ -2,9 +2,9 @@
 
 ## Supported versions
 
-SnapRef is a pre-release local package. Only the current `0.2.x` release
-candidate receives security fixes. No hosted service or remote browser fleet is
-part of this repository.
+SnapRef is a pre-release local package. Only the latest `0.3.x` release
+receives security fixes. No hosted service or remote browser fleet is part of
+this repository.
 
 ## Reporting
 

@@ -57,8 +57,12 @@ var releaseFiles = []string{
 	"third_party/licenses/go.starlark.net/LICENSE",
 	"third_party/licenses/go.yaml.in/yaml/v3/LICENSE",
 	"third_party/licenses/go.yaml.in/yaml/v3/NOTICE",
+	"third_party/licenses/golang.org/x/image/LICENSE",
+	"third_party/licenses/golang.org/x/image/PATENTS",
 	"third_party/licenses/golang.org/x/sys/LICENSE",
 	"third_party/licenses/golang.org/x/sys/PATENTS",
+	"third_party/licenses/golang.org/x/text/LICENSE",
+	"third_party/licenses/golang.org/x/text/PATENTS",
 }
 
 func main() {

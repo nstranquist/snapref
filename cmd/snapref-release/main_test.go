@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -42,24 +43,25 @@ func TestArchiveEntriesPutBinaryFirstAndLegalFilesAfter(t *testing.T) {
 }
 
 func TestReleaseFilesIncludeRequiredAttribution(t *testing.T) {
-	required := []string{
-		"NOTICE",
-		"THIRD_PARTY_NOTICES.md",
-		"third_party/licenses/go/LICENSE",
-		"third_party/licenses/go/PATENTS",
-		"third_party/licenses/github.com/chromedp/cdproto/LICENSE",
-		"third_party/licenses/github.com/chromedp/chromedp/LICENSE",
-		"third_party/licenses/github.com/chromedp/sysutil/LICENSE",
-		"third_party/licenses/github.com/go-json-experiment/json/LICENSE",
-		"third_party/licenses/github.com/gobwas/httphead/LICENSE",
-		"third_party/licenses/github.com/gobwas/pool/LICENSE",
-		"third_party/licenses/github.com/gobwas/ws/LICENSE",
-		"processtree/LICENSE",
-		"third_party/licenses/go.starlark.net/LICENSE",
-		"third_party/licenses/go.yaml.in/yaml/v3/LICENSE",
-		"third_party/licenses/go.yaml.in/yaml/v3/NOTICE",
-		"third_party/licenses/golang.org/x/sys/LICENSE",
-		"third_party/licenses/golang.org/x/sys/PATENTS",
+	required := []string{"NOTICE", "THIRD_PARTY_NOTICES.md", "processtree/LICENSE"}
+	// Every copied license text ships, so a module added to
+	// third_party/licenses/ cannot be left out of the archives.
+	err := filepath.WalkDir("../../third_party/licenses", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		relative, err := filepath.Rel("../..", path)
+		if err != nil {
+			return err
+		}
+		required = append(required, filepath.ToSlash(relative))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(required) == 3 {
+		t.Fatal("third_party/licenses/ has no license files")
 	}
 	included := make(map[string]bool, len(releaseFiles))
 	for _, name := range releaseFiles {

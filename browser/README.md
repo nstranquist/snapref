@@ -2,8 +2,8 @@
 
 The `browser` package owns isolated Chromium sessions, CDP transport, typed
 actionability, interactive snapshots, revision-bound executable refs, console
-capture, screenshots, product-shot packs, screencasts, lifecycle locks,
-telemetry, findings, and local skills.
+capture, screenshots, screencasts, lifecycle locks, telemetry, findings, and
+local skills.
 
 The public CLI is `snapref`:
 
@@ -59,8 +59,8 @@ page-script boundary.
 Snapshot refs are ephemeral and fail closed. A new snapshot supersedes prior
 refs, and every action rechecks the target's live fingerprint. A ref can wait
 up to one second only while its page URL, snapshot mapping, selector, root
-context, and fingerprint stay unchanged during a UI transition. Navigation
-invalidates the ref. SnapRef never relocates a changed or ambiguous ref.
+context, and fingerprint stay unchanged during a UI transition. A change of
+page URL invalidates the ref. SnapRef never relocates a changed or ambiguous ref.
 
 Native `select` actuation matches one enabled option by normalized visible
 label, not by option value. It emits bubbling `input` and `change` events and

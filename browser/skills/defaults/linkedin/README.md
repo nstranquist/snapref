@@ -17,14 +17,14 @@ and assembles the typed `LinkedInResult` envelope. Direct callers can
 use `RunExtractor("linkedin", "person")` / `…("linkedin", "company")`
 to skip the envelope and get raw JS output.
 
-## Trap: signed-out pages
+## Trap: signed-out sessions
 
-LinkedIn redirects logged-out browsers to `/login`, so selectors return
-zero matches. If drift is suddenly 100% across the board, check whether
-the harness session is logged in.
+A signed-out session can get a sign-in page in place of the profile, and the
+selectors then find no match. When the drift check fails for each selector at
+once, check that the session is signed in.
 
-## Trap: profile-name selectors drift on logged-out CDN edges
+## Trap: profile-name selectors drift
 
-`h1.text-heading-xlarge` is the live A/B; the alt selectors in
-`extract-person.js` cover older render paths. Add more alts as you find
-them — agents are encouraged to extend `firstText([...])` lists.
+`extract-person.js` tries `h1.text-heading-xlarge` first, then alternative
+selectors for other page layouts. When you find another layout, add its
+selector to the `firstText([...])` list.

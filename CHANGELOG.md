@@ -5,6 +5,30 @@ Versioning plus the schema rules in `docs/VERSIONING.md`.
 
 ## Unreleased
 
+### Added
+
+- `make public-gate` checks public text before a release. It scans the
+  release tree and the history since the previous tag for private names, and
+  `snapref-content-gate` checks that each number, status word and promise in
+  the Markdown files is registered with a source in `docs/claims.json`.
+
+### Fixed
+
+- Release archives include the license and patent files of
+  `golang.org/x/image` and `golang.org/x/text`, which are compiled into the
+  CLI.
+- README, `SECURITY.md` and `docs/VERSIONING.md` match the code: the telemetry
+  rotate default is 4MiB, telemetry does not record a `select` option label,
+  `processtree` also builds the release tool's minimal environment, and tags
+  use `v{version}`.
+
+### Removed
+
+- The default GitHub `scraping.md` and `repo-actions.md` and LinkedIn
+  `invitation-manager.md` skill notes. They described Python helpers that
+  SnapRef does not have. Seeding no longer writes them, and copies that a
+  skills root already holds stay in place.
+
 ## 0.3.2 - 2026-11-30
 
 ### Added

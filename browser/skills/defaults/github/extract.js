@@ -1,13 +1,9 @@
 (()=>{
-  // Default extractor: trending-page repo cards. Run only after
-  // navigating to /trending (or /trending/<lang>?since=...) and waiting
-  // for React hydration; `document.readyState=='complete'` fires before
-  // the cards render. See scraping.md for the full gotchas list.
+  // Default extractor: trending-page repo cards. Run it on /trending or
+  // /trending/<lang> after the cards render (wait for article.Box-row).
   //
-  // For everything that ISN'T the trending page (repo metadata, user
-  // profiles, search, releases, issues, file contents) prefer the GitHub
-  // REST API at https://api.github.com: one HTTP call, fully parsed
-  // JSON, no browser. scraping.md has the full recipe set.
+  // For other GitHub data (repo metadata, profiles, search, releases,
+  // issues, file contents) use the GitHub REST API in place of a browser.
   const rows = Array.from(document.querySelectorAll('article.Box-row'));
   return rows.map(el => {
     const h2link = el.querySelector('h2 a');
